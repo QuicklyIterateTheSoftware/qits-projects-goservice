@@ -2,14 +2,11 @@ package agentconfig
 
 import (
 	"context"
-	"net/http"
-	"strings"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
-	"qits.wohlben.eu/qits-projects-goservice/internal/wording"
 )
 
 const prefix = "/projects/api"
@@ -28,35 +25,6 @@ func (s Service) getAgentSurface(ctx context.Context, call apigen.GetAgentSurfac
 		return none, err
 	}
 	return apigen.GetAgentSurface200(c), nil
-}
-
-func (s Service) updateAgentSurface(ctx context.Context, call apigen.UpdateAgentSurfaceCall) (none apigen.UpdateAgentSurfaceAnswer, _ error) {
-	req, err := app.Body(call.Body)
-	if err != nil {
-		return none, err
-	}
-	c := caller.From(ctx)
-	key := call.Surface()
-	if err := deskAdminMayEdit(c, key); err != nil {
-		return none, err
-	}
-	wanted, err := s.Validated(ctx, key, req)
-	if err != nil {
-		return none, err
-	}
-	saved, err := s.Save(ctx, key, wanted, changedBy(c))
-	if err != nil {
-		return none, err
-	}
-	return apigen.UpdateAgentSurface200(saved), nil
-}
-
-func (s Service) listAgentSurfaceRevisions(ctx context.Context, call apigen.ListAgentSurfaceRevisionsCall) (none apigen.ListAgentSurfaceRevisionsAnswer, _ error) {
-	list, err := s.History(ctx, call.Surface())
-	if err != nil {
-		return none, err
-	}
-	return apigen.ListAgentSurfaceRevisions200(apigen.RevisionListResponse{Revisions: list}), nil
 }
 
 func (s Service) listAgentMcpCatalog(ctx context.Context, call apigen.ListAgentMcpCatalogCall) (none apigen.ListAgentMcpCatalogAnswer, _ error) {
@@ -144,24 +112,4 @@ func (s Service) getAgentConfigurationDocument(ctx context.Context, call apigen.
 		return none, err
 	}
 	return apigen.GetAgentConfigurationDocument200(doc), nil
-}
-
-// deskAdminMayEdit: the delivery desk (qits:desk-admin without a wider
-// role, caller.IsDeskAdmin) never edits its own brief, project.delivery, nor
-// the development guide, which is part of every brief (Java
-// AgentSurfaceConfigurationController.update). A token holding qits:admin,
-// qits:admin-agent or qits:system beside it is judged by the wider role
-// (qits-3436). The key is compared trimmed and in any case.
-func deskAdminMayEdit(c caller.Caller, key string) error {
-	if !c.IsDeskAdmin() {
-		return nil
-	}
-	k := strings.ToLower(wording.Trim(key))
-	if k == agentdefaults.ProjectDelivery {
-		return app.Errorf(http.StatusForbidden, "The delivery desk never edits its own brief: project.delivery takes qits:admin or qits:admin-agent.")
-	}
-	if agentdefaults.IsGuideKey(k) {
-		return app.Errorf(http.StatusForbidden, "The delivery desk never edits the development guide: it is part of its brief.")
-	}
-	return nil
 }

@@ -107,15 +107,8 @@ func TestAgentConfigurationAndDispatchReadsWithoutADatabase(t *testing.T) {
 		"DeleteCredential":                func() error { return one(q.DeleteCredential(gone, "k")) },
 		"ListCapabilitiesNewestFirst":     func() error { return one(q.ListCapabilitiesNewestFirst(gone)) },
 		"ListCatalogEntries":              func() error { return one(q.ListCatalogEntries(gone)) },
-		"ListCatalogKeyAttachments":       func() error { return one(q.ListCatalogKeyAttachments(gone, "k")) },
 		"ListCatalogKeysNamingCredential": func() error { return one(q.ListCatalogKeysNamingCredential(gone, "k")) },
 		"ListCredentialInfos":             func() error { return one(q.ListCredentialInfos(gone)) },
-		"ListExternalAttachments":         func() error { return one(q.ListExternalAttachments(gone)) },
-		"ListMcpAttachments":              func() error { return one(q.ListMcpAttachments(gone)) },
-		"ListSurfaceConfigurations":       func() error { return one(q.ListSurfaceConfigurations(gone)) },
-		"ListSurfaceExternalAttachments":  func() error { return one(q.ListSurfaceExternalAttachments(gone, "s")) },
-		"ListSurfaceMcpAttachments":       func() error { return one(q.ListSurfaceMcpAttachments(gone, "s")) },
-		"ListSurfaceRevisions":            func() error { return one(q.ListSurfaceRevisions(gone, "s")) },
 		"ListAgentWaitingBetween": func() error {
 			return one(q.ListAgentWaitingBetween(gone, store.ListAgentWaitingBetweenParams{}))
 		},
@@ -190,15 +183,8 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 
 		"ListCapabilitiesNewestFirst":     func() error { return one(q.ListCapabilitiesNewestFirst(bg)) },
 		"ListCatalogEntries":              func() error { return one(q.ListCatalogEntries(bg)) },
-		"ListCatalogKeyAttachments":       func() error { return one(q.ListCatalogKeyAttachments(bg, "k")) },
 		"ListCatalogKeysNamingCredential": func() error { return one(q.ListCatalogKeysNamingCredential(bg, "k")) },
 		"ListCredentialInfos":             func() error { return one(q.ListCredentialInfos(bg)) },
-		"ListExternalAttachments":         func() error { return one(q.ListExternalAttachments(bg)) },
-		"ListMcpAttachments":              func() error { return one(q.ListMcpAttachments(bg)) },
-		"ListSurfaceConfigurations":       func() error { return one(q.ListSurfaceConfigurations(bg)) },
-		"ListSurfaceExternalAttachments":  func() error { return one(q.ListSurfaceExternalAttachments(bg, "s")) },
-		"ListSurfaceMcpAttachments":       func() error { return one(q.ListSurfaceMcpAttachments(bg, "s")) },
-		"ListSurfaceRevisions":            func() error { return one(q.ListSurfaceRevisions(bg, "s")) },
 
 		"ListAgentWaitingBetween": func() error {
 			return one(q.ListAgentWaitingBetween(bg, store.ListAgentWaitingBetweenParams{After: ptr(at(0)), UpTo: ptr(at(1))}))
@@ -224,8 +210,7 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 	if _, err := locker.Exec(bg, "lock table entity, entity_attachment, work_need, idea, dossier_page, dossier_asset, "+
 		"dossier_page_asset, dossier_page_attachment, refinement, refinement_design, refinement_prompt_attachment, front_desk, named_agent, "+
 		"desk_trigger_window, desk_trigger_event, agent_harness_capability, agent_mcp_catalog_entry, "+
-		"agent_mcp_credential, agent_surface_configuration, agent_surface_configuration_revision, "+
-		"agent_surface_mcp_attachment, agent_surface_external_mcp_attachment in access exclusive mode"); err != nil {
+		"agent_mcp_credential in access exclusive mode"); err != nil {
 		t.Fatal(err)
 	}
 	for name, list := range lists {

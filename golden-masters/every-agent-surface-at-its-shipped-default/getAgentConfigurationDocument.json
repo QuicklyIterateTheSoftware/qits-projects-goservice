@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "generatedAt": "2026-01-01T00:00:00Z",
+  "generatedAt": "",
   "surfaces": [
     {
       "configuration": {
@@ -25,7 +25,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -52,7 +52,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -79,7 +79,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -106,7 +106,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -133,7 +133,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -160,7 +160,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -187,7 +187,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -214,7 +214,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -241,7 +241,7 @@
         ],
         "externalMcpServers": [],
         "disabledPlugins": [],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     },
@@ -269,9 +269,10 @@
         "externalMcpServers": [],
         "disabledPlugins": [
           "gopls-lsp@claude-plugins-official",
+          "jdtls-lsp@claude-plugins-official",
           "typescript-lsp@claude-plugins-official"
         ],
-        "shipped": false
+        "shipped": true
       },
       "externalMcpServers": []
     }

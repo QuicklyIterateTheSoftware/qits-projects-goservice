@@ -2,9 +2,6 @@ package agentconfig
 
 import (
 	"context"
-	"errors"
-
-	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
@@ -36,7 +33,7 @@ func (s Service) Document(ctx context.Context) (Document, error) {
 	q := s.q()
 	out := Document{Version: documentVersion, GeneratedAt: events.Instant(s.D.Clock()), Surfaces: make([]DocumentSurface, 0, len(list))}
 	for _, c := range list {
-		servers, err := s.resolve(ctx, q, c.Surface)
+		servers, err := s.resolve(ctx, q, c.Surface, c.ExternalMcpServers)
 		if err != nil {
 			return Document{}, err
 		}
@@ -57,12 +54,8 @@ func (s Service) Readout(ctx context.Context) (Readout, error) {
 	q := s.q()
 	out := Readout{Version: documentVersion, GeneratedAt: events.Instant(s.D.Clock()), Surfaces: make([]ReadoutSurface, 0, len(list))}
 	for _, c := range list {
-		entries, err := s.attachedTo(ctx, q, c.Surface)
-		if err != nil {
-			return Readout{}, err
-		}
-		servers := make([]ReadoutServer, 0, len(entries))
-		for _, e := range entries {
+		servers := make([]ReadoutServer, 0, len(c.ExternalMcpServers))
+		for _, e := range c.ExternalMcpServers {
 			set := false
 			if e.CredentialKey != "" {
 				if set, err = credentialExists(ctx, q, e.CredentialKey); err != nil {
@@ -77,33 +70,22 @@ func (s Service) Readout(ctx context.Context) (Readout, error) {
 }
 
 // DocumentForSpec is Document as qits-workspaces asks for it (Java
-// documentForContainerSpec): generatedAt is the newest surface revision
-// outside the guide's keys, "" with none, so the spec's hash moves only
-// when a surface does.
+// documentForContainerSpec): generatedAt is always "" so the spec's hash is
+// deterministic and moves only when code-defined surface content or attached
+// catalog entries/credentials change (qits-6154).
 func (s Service) DocumentForSpec(ctx context.Context) (Document, error) {
 	doc, err := s.Document(ctx)
 	if err != nil {
 		return Document{}, err
 	}
 	doc.GeneratedAt = ""
-	at, err := s.q().LatestSurfaceChange(ctx)
-	switch {
-	case err == nil:
-		doc.GeneratedAt = events.Instant(at)
-	case !errors.Is(err, pgx.ErrNoRows):
-		return Document{}, err
-	}
 	return doc, nil
 }
 
 // resolve is a surface's attached entries with their credentials read. An
 // entry whose credential is not set is left out and logged: it would 401 on the
 // agent's first call, and the rest of the document still serves (qits-5154).
-func (s Service) resolve(ctx context.Context, q *store.Queries, surface string) ([]ResolvedServer, error) {
-	entries, err := s.attachedTo(ctx, q, surface)
-	if err != nil {
-		return nil, err
-	}
+func (s Service) resolve(ctx context.Context, q *store.Queries, surface string, entries []CatalogEntry) ([]ResolvedServer, error) {
 	out := make([]ResolvedServer, 0, len(entries))
 	for _, e := range entries {
 		value := ""

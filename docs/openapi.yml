@@ -1719,21 +1719,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AttachmentDto"
-    McpAttachmentRequest:
-      type: object
-      properties:
-        server:
-          type: [string, "null"]
-          description: "qits, the one built-in server"
-        narrowProject:
-          type: boolean
-        narrowRepository:
-          type: boolean
-        narrowWorkspace:
-          type: boolean
-        readOnly:
-          type: boolean
-          description: Append agentReadOnly=true — the autonomous fence.
     Membership:
       type: object
       properties:
@@ -2341,28 +2326,6 @@ components:
           $ref: "#/components/schemas/ProjectDto"
         wrapper:
           $ref: "#/components/schemas/RepositoryDto"
-    RevisionDto:
-      type: object
-      required: [id, surface, changedBy, changedAt, snapshot]
-      properties:
-        id:
-          type: string
-        surface:
-          type: string
-        changedBy:
-          type: [string, "null"]
-        changedAt:
-          $ref: "#/components/schemas/Instant"
-        snapshot:
-          type: string
-    RevisionListResponse:
-      type: object
-      required: [revisions]
-      properties:
-        revisions:
-          type: array
-          items:
-            $ref: "#/components/schemas/RevisionDto"
     SaveRequest:
       type: object
       required: [content]
@@ -2399,53 +2362,12 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AgentSurfaceConfigurationDto"
-          description: "Every known surface, resolved; shipped defaults where no row\
-            \ exists."
+          description: "Every code-defined surface, resolved."
         builtInServers:
           type: array
           items:
             type: string
           description: "The MCP servers this platform can attach: qits."
-    SurfaceUpdateRequest:
-      type: object
-      properties:
-        harness:
-          type: [string, "null"]
-        model:
-          type: string
-          description: Empty means the harness's own default.
-        effort:
-          type: string
-          description: Empty renders no --effort.
-        remoteControl:
-          type: boolean
-        permissionMode:
-          type: [string, "null"]
-          description: SKIP_PERMISSIONS or PROMPT
-        activityTracking:
-          type: boolean
-        systemPrompt:
-          type: string
-          description: Appended to the harness's own. Empty is a value.
-        initialPrompt:
-          type: string
-          description: A turn pushed at session start. Empty pushes none.
-        mcpServers:
-          type: array
-          items:
-            $ref: "#/components/schemas/McpAttachmentRequest"
-        externalMcpServers:
-          type: array
-          items:
-            type: string
-        disabledPlugins:
-          type: array
-          items:
-            type: string
-          description: "Catalog keys of the external MCP servers this surface attaches.\
-            \ Keys only — everything about a server (url, header, pre-approved tools)\
-            \ belongs to the catalog entry, which is defined once at /agent-mcp-catalog\
-            \ and attached here many times."
     TicketType:
       type: string
       enum:
@@ -4305,55 +4227,6 @@ paths:
         - qits:desk-admin
         - qits:agent
   /projects/api/agent-surfaces/{surface}:
-    put:
-      operationId: updateAgentSurface
-      parameters:
-      - name: surface
-        in: path
-        required: true
-        schema:
-          type: string
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SurfaceUpdateRequest"
-        required: true
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AgentSurfaceConfigurationDto"
-        "401":
-          description: Not Authorized
-        "403":
-          description: "The delivery desk editing its own brief, project.delivery, or the development guide"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "400":
-          description: Bad Request
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-        "413":
-          description: "The body is larger than 64 MiB"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      summary: Update
-      tags:
-      - Agent Surface Configuration Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
     get:
       operationId: getAgentSurface
       parameters:
@@ -4380,41 +4253,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/Refusal"
       summary: Get
-      tags:
-      - Agent Surface Configuration Controller
-      security:
-      - SecurityScheme:
-        - qits:admin
-        - qits:admin-agent
-        - qits:desk-admin
-        - qits:agent
-  /projects/api/agent-surfaces/{surface}/revisions:
-    get:
-      operationId: listAgentSurfaceRevisions
-      parameters:
-      - name: surface
-        in: path
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          description: OK
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/RevisionListResponse"
-        "401":
-          description: Not Authorized
-        "403":
-          description: Not Allowed
-        "400":
-          description: "A malformed request"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Refusal"
-      summary: Revisions
       tags:
       - Agent Surface Configuration Controller
       security:

@@ -5955,33 +5955,6 @@
       ]
     },
     {
-      "name": "an agent surface with a saved revision",
-      "slug": "an-agent-surface-with-a-saved-revision",
-      "params": {
-        "surface": "project.work"
-      },
-      "dependsOn": [],
-      "operations": [
-        {
-          "operationId": "listAgentSurfaceRevisions",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces/{surface}/revisions",
-          "status": 200,
-          "file": "an-agent-surface-with-a-saved-revision/listAgentSurfaceRevisions.json",
-          "frozen": {
-            "ids": [
-              "$.revisions[*].id"
-            ],
-            "instants": [
-              "$.revisions[*].changedAt"
-            ],
-            "strings": [],
-            "listFilteredTo": null
-          }
-        }
-      ]
-    },
-    {
       "name": "an epic in detail",
       "slug": "an-epic-in-detail",
       "params": {
@@ -7638,9 +7611,7 @@
           "status": 200,
           "file": "every-agent-surface-at-its-shipped-default/getAgentConfigurationDocument.json",
           "frozen": {
-            "instants": [
-              "$.generatedAt"
-            ],
+            "instants": [],
             "strings": [],
             "listFilteredTo": null
           }
@@ -7663,38 +7634,6 @@
           "path": "/projects/api/agent-surfaces",
           "status": 200,
           "file": "every-agent-surface-at-its-shipped-default/listAgentSurfaces.json",
-          "frozen": {
-            "instants": [],
-            "strings": [],
-            "listFilteredTo": null
-          }
-        },
-        {
-          "operationId": "updateAgentSurface",
-          "method": "PUT",
-          "path": "/projects/api/agent-surfaces/{surface}",
-          "body": {
-            "harness": "CLAUDE",
-            "model": "opus",
-            "effort": "high",
-            "remoteControl": true,
-            "permissionMode": "SKIP_PERMISSIONS",
-            "activityTracking": true,
-            "systemPrompt": "You are the contract's work desk.",
-            "initialPrompt": "",
-            "mcpServers": [
-              {
-                "server": "qits",
-                "narrowProject": true,
-                "narrowRepository": false,
-                "narrowWorkspace": false,
-                "readOnly": false
-              }
-            ],
-            "externalMcpServers": []
-          },
-          "status": 200,
-          "file": "every-agent-surface-at-its-shipped-default/updateAgentSurface.json",
           "frozen": {
             "instants": [],
             "strings": [],

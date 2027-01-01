@@ -1504,17 +1504,6 @@ type ListResponse2 struct {
 	Attachments []AttachmentDto `json:"attachments"`
 }
 
-// McpAttachmentRequest is the document's schema.
-type McpAttachmentRequest struct {
-	// qits, the one built-in server
-	Server           *string `json:"server"`
-	NarrowProject    *bool   `json:"narrowProject,omitempty"`
-	NarrowRepository *bool   `json:"narrowRepository,omitempty"`
-	NarrowWorkspace  *bool   `json:"narrowWorkspace,omitempty"`
-	// Append agentReadOnly=true — the autonomous fence.
-	ReadOnly *bool `json:"readOnly,omitempty"`
-}
-
 // Membership is the document's schema.
 type Membership struct {
 	// The parent, by qualified id or UUID.
@@ -2228,20 +2217,6 @@ type Response9 struct {
 	Wrapper RepositoryDto `json:"wrapper"`
 }
 
-// RevisionDto is the document's schema.
-type RevisionDto struct {
-	ID        string  `json:"id"`
-	Surface   string  `json:"surface"`
-	ChangedBy *string `json:"changedBy"`
-	ChangedAt Instant `json:"changedAt"`
-	Snapshot  string  `json:"snapshot"`
-}
-
-// RevisionListResponse is the document's schema.
-type RevisionListResponse struct {
-	Revisions []RevisionDto `json:"revisions"`
-}
-
 // SaveRequest is the document's schema.
 type SaveRequest struct {
 	Content          json.RawMessage `json:"content"`
@@ -2263,33 +2238,10 @@ type StalePage struct {
 
 // SurfaceListResponse is the document's schema.
 type SurfaceListResponse struct {
-	// Every known surface, resolved; shipped defaults where no row exists.
+	// Every code-defined surface, resolved.
 	Surfaces []AgentSurfaceConfigurationDto `json:"surfaces"`
 	// The MCP servers this platform can attach: qits.
 	BuiltInServers []string `json:"builtInServers"`
-}
-
-// SurfaceUpdateRequest is the document's schema.
-type SurfaceUpdateRequest struct {
-	Harness *string `json:"harness"`
-	// Empty means the harness's own default.
-	Model string `json:"model,omitempty"`
-	// Empty renders no --effort.
-	Effort        string `json:"effort,omitempty"`
-	RemoteControl *bool  `json:"remoteControl,omitempty"`
-	// SKIP_PERMISSIONS or PROMPT
-	PermissionMode   *string `json:"permissionMode"`
-	ActivityTracking *bool   `json:"activityTracking,omitempty"`
-	// Appended to the harness's own. Empty is a value.
-	SystemPrompt string `json:"systemPrompt,omitempty"`
-	// A turn pushed at session start. Empty pushes none.
-	InitialPrompt      string                 `json:"initialPrompt,omitempty"`
-	McpServers         []McpAttachmentRequest `json:"mcpServers,omitempty"`
-	ExternalMcpServers []string               `json:"externalMcpServers,omitempty"`
-	// Catalog keys of the external MCP servers this surface attaches. Keys only — everything
-	// about a server (url, header, pre-approved tools) belongs to the catalog entry, which is
-	// defined once at /agent-mcp-catalog and attached here many times.
-	DisabledPlugins []string `json:"disabledPlugins,omitempty"`
 }
 
 // TicketType is the document's schema.
@@ -3745,59 +3697,6 @@ func ListAgentSurfaces403() ListAgentSurfacesAnswer {
 	return ListAgentSurfacesAnswer{apicall.Empty(403)}
 }
 
-// OpUpdateAgentSurface is the operation updateAgentSurface.
-var OpUpdateAgentSurface = apicall.Operation{ID: "updateAgentSurface", Pattern: "PUT /projects/api/agent-surfaces/{surface}"}
-
-// UpdateAgentSurfaceCall is a call of updateAgentSurface.
-type UpdateAgentSurfaceCall struct{ isUpdateAgentSurfaceCall apicall.Call }
-
-// Surface is the path parameter surface.
-func (c UpdateAgentSurfaceCall) Surface() string {
-	return c.isUpdateAgentSurfaceCall.Text("path", "surface")
-}
-
-// Body is the call's body, of at most limit bytes.
-func (c UpdateAgentSurfaceCall) Body(limit int64) (SurfaceUpdateRequest, error) {
-	return apicall.Body[SurfaceUpdateRequest](c.isUpdateAgentSurfaceCall, limit)
-}
-
-// ContentType is the header of that name.
-func (c UpdateAgentSurfaceCall) ContentType() string { return c.isUpdateAgentSurfaceCall.ContentType() }
-
-// UpdateAgentSurfaceAnswer is an answer of updateAgentSurface. Only the functions below make one.
-type UpdateAgentSurfaceAnswer struct{ isUpdateAgentSurfaceAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a UpdateAgentSurfaceAnswer) With(name, value string) UpdateAgentSurfaceAnswer {
-	return UpdateAgentSurfaceAnswer{a.isUpdateAgentSurfaceAnswer.With(name, value)}
-}
-
-// UpdateAgentSurface200 answers 200. OK
-func UpdateAgentSurface200(body AgentSurfaceConfigurationDto) UpdateAgentSurfaceAnswer {
-	return UpdateAgentSurfaceAnswer{apicall.JSON(200, body)}
-}
-
-// UpdateAgentSurface401 answers 401. Not Authorized
-func UpdateAgentSurface401() UpdateAgentSurfaceAnswer {
-	return UpdateAgentSurfaceAnswer{apicall.Empty(401)}
-}
-
-// UpdateAgentSurface403 answers 403. The delivery desk editing its own brief,
-// project.delivery, or the development guide
-func UpdateAgentSurface403(body Refusal) UpdateAgentSurfaceAnswer {
-	return UpdateAgentSurfaceAnswer{apicall.JSON(403, body)}
-}
-
-// UpdateAgentSurface400 answers 400. Bad Request
-func UpdateAgentSurface400(body Refusal) UpdateAgentSurfaceAnswer {
-	return UpdateAgentSurfaceAnswer{apicall.JSON(400, body)}
-}
-
-// UpdateAgentSurface413 answers 413. The body is larger than 64 MiB
-func UpdateAgentSurface413(body Refusal) UpdateAgentSurfaceAnswer {
-	return UpdateAgentSurfaceAnswer{apicall.JSON(413, body)}
-}
-
 // OpGetAgentSurface is the operation getAgentSurface.
 var OpGetAgentSurface = apicall.Operation{ID: "getAgentSurface", Pattern: "GET /projects/api/agent-surfaces/{surface}"}
 
@@ -3829,45 +3728,6 @@ func GetAgentSurface403() GetAgentSurfaceAnswer { return GetAgentSurfaceAnswer{a
 // GetAgentSurface400 answers 400. A malformed request
 func GetAgentSurface400(body Refusal) GetAgentSurfaceAnswer {
 	return GetAgentSurfaceAnswer{apicall.JSON(400, body)}
-}
-
-// OpListAgentSurfaceRevisions is the operation listAgentSurfaceRevisions.
-var OpListAgentSurfaceRevisions = apicall.Operation{ID: "listAgentSurfaceRevisions", Pattern: "GET /projects/api/agent-surfaces/{surface}/revisions"}
-
-// ListAgentSurfaceRevisionsCall is a call of listAgentSurfaceRevisions.
-type ListAgentSurfaceRevisionsCall struct{ isListAgentSurfaceRevisionsCall apicall.Call }
-
-// Surface is the path parameter surface.
-func (c ListAgentSurfaceRevisionsCall) Surface() string {
-	return c.isListAgentSurfaceRevisionsCall.Text("path", "surface")
-}
-
-// ListAgentSurfaceRevisionsAnswer is an answer of listAgentSurfaceRevisions. Only the functions below make one.
-type ListAgentSurfaceRevisionsAnswer struct{ isListAgentSurfaceRevisionsAnswer apicall.Answer }
-
-// With is a with the header name set to value.
-func (a ListAgentSurfaceRevisionsAnswer) With(name, value string) ListAgentSurfaceRevisionsAnswer {
-	return ListAgentSurfaceRevisionsAnswer{a.isListAgentSurfaceRevisionsAnswer.With(name, value)}
-}
-
-// ListAgentSurfaceRevisions200 answers 200. OK
-func ListAgentSurfaceRevisions200(body RevisionListResponse) ListAgentSurfaceRevisionsAnswer {
-	return ListAgentSurfaceRevisionsAnswer{apicall.JSON(200, body)}
-}
-
-// ListAgentSurfaceRevisions401 answers 401. Not Authorized
-func ListAgentSurfaceRevisions401() ListAgentSurfaceRevisionsAnswer {
-	return ListAgentSurfaceRevisionsAnswer{apicall.Empty(401)}
-}
-
-// ListAgentSurfaceRevisions403 answers 403. Not Allowed
-func ListAgentSurfaceRevisions403() ListAgentSurfaceRevisionsAnswer {
-	return ListAgentSurfaceRevisionsAnswer{apicall.Empty(403)}
-}
-
-// ListAgentSurfaceRevisions400 answers 400. A malformed request
-func ListAgentSurfaceRevisions400(body Refusal) ListAgentSurfaceRevisionsAnswer {
-	return ListAgentSurfaceRevisionsAnswer{apicall.JSON(400, body)}
 }
 
 // OpGetDevelopmentGuide is the operation getDevelopmentGuide.
@@ -9367,15 +9227,9 @@ type AgentSurfaceConfigurationControllerEndpoints interface {
 	// ListAgentSurfaces answers GET /projects/api/agent-surfaces.
 	// List
 	ListAgentSurfaces(ctx context.Context, call ListAgentSurfacesCall) (ListAgentSurfacesAnswer, error)
-	// UpdateAgentSurface answers PUT /projects/api/agent-surfaces/{surface}.
-	// Update
-	UpdateAgentSurface(ctx context.Context, call UpdateAgentSurfaceCall) (UpdateAgentSurfaceAnswer, error)
 	// GetAgentSurface answers GET /projects/api/agent-surfaces/{surface}.
 	// Get
 	GetAgentSurface(ctx context.Context, call GetAgentSurfaceCall) (GetAgentSurfaceAnswer, error)
-	// ListAgentSurfaceRevisions answers GET /projects/api/agent-surfaces/{surface}/revisions.
-	// Revisions
-	ListAgentSurfaceRevisions(ctx context.Context, call ListAgentSurfaceRevisionsCall) (ListAgentSurfaceRevisionsAnswer, error)
 }
 
 // RegisterAgentSurfaceConfigurationController registers them on mux, each behind gate. fail is the body of a 500.
@@ -9385,17 +9239,9 @@ func RegisterAgentSurfaceConfigurationController(mux apicall.Mux, h AgentSurface
 		a, err := h.ListAgentSurfaces(ctx, ListAgentSurfacesCall{c})
 		return a.isListAgentSurfacesAnswer, err
 	}, options...)))
-	mux.Handle(OpUpdateAgentSurface.Pattern, gate(OpUpdateAgentSurface, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.UpdateAgentSurface(ctx, UpdateAgentSurfaceCall{c})
-		return a.isUpdateAgentSurfaceAnswer, err
-	}, options...)))
 	mux.Handle(OpGetAgentSurface.Pattern, gate(OpGetAgentSurface, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.GetAgentSurface(ctx, GetAgentSurfaceCall{c})
 		return a.isGetAgentSurfaceAnswer, err
-	}, options...)))
-	mux.Handle(OpListAgentSurfaceRevisions.Pattern, gate(OpListAgentSurfaceRevisions, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
-		a, err := h.ListAgentSurfaceRevisions(ctx, ListAgentSurfaceRevisionsCall{c})
-		return a.isListAgentSurfaceRevisionsAnswer, err
 	}, options...)))
 }
 

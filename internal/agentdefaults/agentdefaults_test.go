@@ -53,11 +53,6 @@ func TestEveryTextIsUsed(t *testing.T) {
 		c := Shipped(s)
 		used[c.SystemPrompt], used[c.InitialPrompt] = true, true
 	}
-	for _, r := range slices.Concat(BriefRollouts(), []Rollout{DeliveryDeskRollout()}, InitialPromptRollouts(), GuideRollouts()) {
-		for _, p := range r.Previous {
-			used[p] = true
-		}
-	}
 	for _, k := range GuideKeys() {
 		used[GuideSurface(k).SystemPrompt] = true
 	}
@@ -67,19 +62,6 @@ func TestEveryTextIsUsed(t *testing.T) {
 		if !used[text(class, strings.TrimSuffix(file, ".txt"))] {
 			t.Errorf("%s is read nowhere", name)
 		}
-	}
-}
-
-// TestTheComposedTextsAreJavas: the two texts Java composes from others, as
-// javac computed them.
-func TestTheComposedTextsAreJavas(t *testing.T) {
-	// The brief of Java, which qits-5423 replaced.
-	if got := sum(BriefRollouts()[4].Previous[2]); got != "cdad03897a9a141e97c903532be5fea3ed309959ffe883f2b7bdc35bbe9662bf" {
-		t.Errorf("COMPOSED_RUN_BRIEF: %s", got)
-	}
-	before := BriefRollouts()[4].Previous[1]
-	if got := sum(before); got != "8a976860a252c687a53e75dfca6c49b3028e6575904b458d2490f1387ced54a1" {
-		t.Errorf("QITS_1724_COMPOSED_RUN_BRIEF: %s", got)
 	}
 }
 
@@ -101,6 +83,7 @@ func TestShipped(t *testing.T) {
 		{ProjectUIBuilder, true, false, uiBuilder, "", nil},
 		{ProjectAgent, true, false, projectAgentPrompt, projectAgentInitialPrompt, []string{
 			"gopls-lsp@claude-plugins-official",
+			"jdtls-lsp@claude-plugins-official",
 			"typescript-lsp@claude-plugins-official",
 		}},
 	}
@@ -121,6 +104,13 @@ func TestShipped(t *testing.T) {
 	}
 	if deliveryDesk == "" || uiBuilder == "" || projectAgentPrompt == "" || projectAgentInitialPrompt == "" || !strings.HasPrefix(composedRunBrief, composedRunPrompt+"\n\n") {
 		t.Fatal("a shipped text is empty")
+	}
+	for _, has := range []string{"give it to nobody and ask nobody to resume it", "an external/ branch, also when that branch is live already",
+		`notification wrapped in <q.n>...</q.n> that starts with "Desk trigger"`, "only when that hash is another one than the last you read",
+		"qits projects desk conversation show"} {
+		if strings.Count(deliveryDesk, has) != 1 {
+			t.Errorf("the desk's brief has %q %d times", has, strings.Count(deliveryDesk, has))
+		}
 	}
 	// Each call is a fresh value: a caller may change what it gets.
 	a := Shipped(ProjectWork)
@@ -163,61 +153,6 @@ func TestGuide(t *testing.T) {
 	}
 	if c := Shipped("guide.unknown"); c.SystemPrompt != "" || !c.Shipped {
 		t.Fatalf("an unknown guide key: %+v", c)
-	}
-	rolls := GuideRollouts()
-	if len(rolls) != 6 || len(rolls[0].Previous) != 13 || len(rolls[1].Previous) != 17 || len(rolls[2].Previous) != 4 ||
-		len(rolls[3].Previous) != 32 || rolls[4].Surface != "guide.project-agent" || len(rolls[4].Previous) != 16 ||
-		rolls[5].Surface != "guide.adhoc" || len(rolls[5].Previous) != 9 {
-		t.Fatal(rolls)
-	}
-	// The text a release replaced is the newest previous one.
-	for i, name := range []string{"QITS_5423_PREVIOUS_WORKSTATION_GUIDE", "QITS_6149_DESK_GUIDE",
-		"QITS_6149_PREVIOUS_REFINEMENT_GUIDE", "QITS_6149_PREVIOUS_DEVELOPMENT_FLOW", "QITS_6149_PREVIOUS_PROJECT_AGENT_GUIDE",
-		"QITS_6149_PREVIOUS_ADHOC_GUIDE"} {
-		last, now := rolls[i].Previous, forms("DevelopmentGuideDefaults", name)
-		if last[len(last)-1] != now[len(now)-1] {
-			t.Errorf("%s does not roll forward", name)
-		}
-	}
-	for _, r := range rolls {
-		if r.Current == "" || slices.Contains(r.Previous, r.Current) {
-			t.Errorf("%s: the current text is a previous one", r.Surface)
-		}
-	}
-}
-
-func TestRollouts(t *testing.T) {
-	briefs := BriefRollouts()
-	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 9 ||
-		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 6 {
-		t.Fatal(briefs)
-	}
-	if briefs[6].Previous[len(briefs[6].Previous)-1] != surfaceText("QITS_6149_UI_BUILDER_PROMPT") {
-		t.Fatal("the UI builder brief qits-6149 replaced does not roll forward")
-	}
-	desk := DeliveryDeskRollout()
-	if desk.Surface != ProjectDelivery || len(desk.Previous) != 60 || desk.Current != deliveryDesk {
-		t.Fatal(len(desk.Previous))
-	}
-	if desk.Previous[len(desk.Previous)-1] != queued("AgentSurfaceDefaults", "QITS_6149_PRE_DELIVERY_DESK_PROMPT") {
-		t.Fatal("the brief qits-6149 replaced does not roll forward")
-	}
-	for _, has := range []string{"give it to nobody and ask nobody to resume it", "an external/ branch, also when that branch is live already",
-		`notification wrapped in <q.n>...</q.n> that starts with "Desk trigger"`, "only when that hash is another one than the last you read",
-		"qits projects desk conversation show"} {
-		if strings.Count(desk.Current, has) != 1 {
-			t.Errorf("the desk's brief has %q %d times", has, strings.Count(desk.Current, has))
-		}
-	}
-	for _, r := range append(briefs, desk) {
-		if r.Current != Shipped(r.Surface).SystemPrompt || slices.Contains(r.Previous, r.Current) {
-			t.Errorf("%s: the current text is not the shipped one, or a previous one", r.Surface)
-		}
-	}
-	first := InitialPromptRollouts()
-	if len(first) != 1 || first[0].Surface != ProjectDelivery || first[0].Current != "" ||
-		!slices.Equal(first[0].Previous, []string{"Run one pass of the delivery loop."}) {
-		t.Fatal(first)
 	}
 }
 
@@ -287,9 +222,9 @@ func TestTheTextsSayHowWorkGoesOn(t *testing.T) {
 	}
 }
 
-// qits-5423: with the queue on, two texts describe it. Without it nothing of that is said.
+// qits-5423, qits-6154: with the queue on, two texts describe it dynamically via ShippedForQueue.
+// Without it nothing of that is said.
 func TestTheTextsForTheQueue(t *testing.T) {
-	on, off := QueueRollouts(true), QueueRollouts(false)
 	say := map[string][]string{
 		ProjectDelivery:  {"9. The queue.", "The\n     limits of the queue bind only the platform, not you"},
 		GuideKey("desk"): {"You are told of a worker that does not start or seems silent"},
@@ -298,26 +233,33 @@ func TestTheTextsForTheQueue(t *testing.T) {
 		ProjectDelivery:  {"9. The backlog. The queue is off", "qits workers create", "Nobody tells you of one that does not start"},
 		GuideKey("desk"): {"Nobody tells you of a worker or another agent that went quiet"},
 	}
-	if len(on) != len(say) {
-		t.Fatal(len(on))
+	for key := range say {
+		off := ShippedForQueue(key, false)
+		on := ShippedForQueue(key, true)
+		if !off.Shipped || !on.Shipped || off.SystemPrompt != Shipped(key).SystemPrompt || on.SystemPrompt == off.SystemPrompt {
+			t.Errorf("%s: queue variants do not differ cleanly", key)
+		}
+		if strings.Contains(on.SystemPrompt, "{{") || strings.Contains(off.SystemPrompt, "{{") || strings.Contains(on.SystemPrompt, "\n\n\n") {
+			t.Errorf("%s is not rendered", key)
+		}
+		for _, has := range say[key] {
+			if !strings.Contains(on.SystemPrompt, has) || strings.Contains(off.SystemPrompt, has) {
+				t.Errorf("%s: %q is not said with the queue only", key, has)
+			}
+		}
+		for _, not := range gone[key] {
+			if strings.Contains(on.SystemPrompt, not) || !strings.Contains(off.SystemPrompt, not) {
+				t.Errorf("%s: %q is not said without the queue only", key, not)
+			}
+		}
 	}
-	for i, r := range on {
-		shipped := Shipped(r.Surface).SystemPrompt
-		if off[i].Current != shipped || r.Previous[0] != shipped || off[i].Previous[0] != r.Current || r.Current == shipped {
-			t.Errorf("%s: the two forms do not roll into one another", r.Surface)
+	// Other surfaces do not change with the queue flag.
+	for _, key := range append(GuideKeys(), Surfaces()...) {
+		if key == ProjectDelivery || key == GuideKey("desk") {
+			continue
 		}
-		if strings.Contains(r.Current, "{{") || strings.Contains(shipped, "{{") || strings.Contains(r.Current, "\n\n\n") {
-			t.Errorf("%s is not rendered", r.Surface)
-		}
-		for _, has := range say[r.Surface] {
-			if !strings.Contains(r.Current, has) || strings.Contains(shipped, has) {
-				t.Errorf("%s: %q is not said with the queue only", r.Surface, has)
-			}
-		}
-		for _, not := range gone[r.Surface] {
-			if strings.Contains(r.Current, not) || !strings.Contains(shipped, not) {
-				t.Errorf("%s: %q is not said without the queue only", r.Surface, not)
-			}
+		if ShippedForQueue(key, true).SystemPrompt != ShippedForQueue(key, false).SystemPrompt {
+			t.Errorf("%s unexpectedly differs by queue mode", key)
 		}
 	}
 }
@@ -357,12 +299,12 @@ func TestTheTextsAboutAdminAgents(t *testing.T) {
 // qits-5425, qits-5679: no text sends anybody to the dispatch or the agent developer, whatever the mode
 // of the queue, and with the queue off the desk reads how to give items to workers by hand.
 func TestTheDispatchIsGoneFromTheTexts(t *testing.T) {
-	texts := map[string]string{"with the queue, " + ProjectDelivery: QueueRollouts(true)[0].Current}
+	texts := map[string]string{
+		"with the queue, " + ProjectDelivery:  ShippedForQueue(ProjectDelivery, true).SystemPrompt,
+		"with the queue, " + GuideKey("desk"): ShippedForQueue(GuideKey("desk"), true).SystemPrompt,
+	}
 	for _, key := range append(GuideKeys(), Surfaces()...) {
 		texts[key] = Shipped(key).SystemPrompt
-	}
-	for _, r := range QueueRollouts(true) {
-		texts["with the queue, "+r.Surface] = r.Current
 	}
 	for key, text := range texts {
 		for _, not := range []string{"dispatch", "Dispatch", "Slots:", "slot opened", "resume-orphaned"} {
@@ -423,6 +365,9 @@ func TestEveryBriefAndGuideExplainsNotificationTag(t *testing.T) {
 	} {
 		if !strings.Contains(Shipped(key).SystemPrompt, verbatim) {
 			t.Errorf("%s does not include the verbatim <q.n> explanation sentence", key)
+		}
+		if !strings.Contains(ShippedForQueue(key, true).SystemPrompt, verbatim) {
+			t.Errorf("%s (queue on) does not include the verbatim <q.n> explanation sentence", key)
 		}
 	}
 	if strings.Contains(Shipped(GuideKey("workstation")).SystemPrompt, verbatim) {

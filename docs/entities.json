@@ -108,182 +108,50 @@
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceConfiguration",
       "table": "agent_surface_configuration",
-      "marking": "domain",
-      "reason": null,
+      "marking": "technical",
+      "reason": "Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety",
       "projectionOf": null,
       "knownGap": null,
       "backedUp": true,
       "backupExcludedReason": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "getAgentConfiguration",
-          "method": "GET",
-          "path": "/projects/api/agent-configuration",
-          "dto": "AgentConfigurationReadoutDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getAgentConfigurationDocument",
-          "method": "GET",
-          "path": "/projects/api/agent-configuration/document",
-          "dto": "AgentConfigurationDocumentDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getAgentSurface",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces/{surface}",
-          "dto": "AgentSurfaceConfigurationDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "listAgentSurfaces",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces",
-          "dto": "SurfaceListResponse",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "updateAgentSurface",
-          "method": "PUT",
-          "path": "/projects/api/agent-surfaces/{surface}",
-          "dto": "AgentSurfaceConfigurationDto",
-          "kind": "schema",
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceConfigurationRevision",
       "table": "agent_surface_configuration_revision",
-      "marking": "domain",
-      "reason": null,
+      "marking": "technical",
+      "reason": "Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety",
       "projectionOf": null,
       "knownGap": null,
       "backedUp": true,
       "backupExcludedReason": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "listAgentSurfaceRevisions",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces/{surface}/revisions",
-          "dto": "RevisionListResponse",
-          "kind": "schema",
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceExternalMcpAttachment",
       "table": "agent_surface_external_mcp_attachment",
-      "marking": "domain",
-      "reason": null,
+      "marking": "technical",
+      "reason": "Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety",
       "projectionOf": null,
       "knownGap": null,
       "backedUp": true,
       "backupExcludedReason": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "getAgentConfiguration",
-          "method": "GET",
-          "path": "/projects/api/agent-configuration",
-          "dto": "AgentConfigurationReadoutDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getAgentConfigurationDocument",
-          "method": "GET",
-          "path": "/projects/api/agent-configuration/document",
-          "dto": "AgentConfigurationDocumentDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getAgentSurface",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces/{surface}",
-          "dto": "AgentSurfaceConfigurationDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "listAgentSurfaces",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces",
-          "dto": "SurfaceListResponse",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "updateAgentSurface",
-          "method": "PUT",
-          "path": "/projects/api/agent-surfaces/{surface}",
-          "dto": "AgentSurfaceConfigurationDto",
-          "kind": "schema",
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AgentSurfaceMcpAttachment",
       "table": "agent_surface_mcp_attachment",
-      "marking": "domain",
-      "reason": null,
+      "marking": "technical",
+      "reason": "Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety",
       "projectionOf": null,
       "knownGap": null,
       "backedUp": true,
       "backupExcludedReason": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "getAgentConfiguration",
-          "method": "GET",
-          "path": "/projects/api/agent-configuration",
-          "dto": "AgentConfigurationReadoutDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getAgentConfigurationDocument",
-          "method": "GET",
-          "path": "/projects/api/agent-configuration/document",
-          "dto": "AgentConfigurationDocumentDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getAgentSurface",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces/{surface}",
-          "dto": "AgentSurfaceConfigurationDto",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "listAgentSurfaces",
-          "method": "GET",
-          "path": "/projects/api/agent-surfaces",
-          "dto": "SurfaceListResponse",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "updateAgentSurface",
-          "method": "PUT",
-          "path": "/projects/api/agent-surfaces/{surface}",
-          "dto": "AgentSurfaceConfigurationDto",
-          "kind": "schema",
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.AuditEntry",

@@ -48,10 +48,9 @@ No test skips: a test runs or fails. The Postgres tests start an embedded Postgr
   release read is a method there, answered by qits-release.
 - A Postgres query is SQL compiled by sqlc on pgx (the first feature with tables adds `sqlc.yaml`);
   commit the generated code.
-- **A shipped agent text that changes keeps the one it had on main.** Add that one to its rollout in
-  `internal/agentdefaults`, and the new one's line to `testdata/shipped.txt`. In a merge keep the texts
-  and lines of both branches: each may be released on its own, and a stored text that no rollout knows
-  is never replaced again (qits-5513).
+- **Agent surfaces are code-only** (qits-6154). Prompts, briefs, guides, and surface defaults live in
+  `internal/agentdefaults` (update `checksums_test.go` in the same commit when a text file changes).
+  Queue-dependent texts (`project.delivery` and `guide.desk`) render dynamically from `work_queue_setting`.
 - Never edit an applied migration; add `V<next>__<name>.sql`.
 - The module path is `qits.<QITS_DOMAIN>/qits-projects-goservice`; the domain is never built into
   addresses, which come from the environment.

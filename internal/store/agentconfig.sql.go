@@ -31,24 +31,6 @@ func (q *Queries) DeleteCredential(ctx context.Context, credentialKey string) (i
 	return result.RowsAffected(), nil
 }
 
-const deleteSurfaceExternalAttachments = `-- name: DeleteSurfaceExternalAttachments :exec
-delete from agent_surface_external_mcp_attachment where surface_key = $1
-`
-
-func (q *Queries) DeleteSurfaceExternalAttachments(ctx context.Context, surfaceKey string) error {
-	_, err := q.db.Exec(ctx, deleteSurfaceExternalAttachments, surfaceKey)
-	return err
-}
-
-const deleteSurfaceMcpAttachments = `-- name: DeleteSurfaceMcpAttachments :exec
-delete from agent_surface_mcp_attachment where surface_key = $1
-`
-
-func (q *Queries) DeleteSurfaceMcpAttachments(ctx context.Context, surfaceKey string) error {
-	_, err := q.db.Exec(ctx, deleteSurfaceMcpAttachments, surfaceKey)
-	return err
-}
-
 const getCatalogEntry = `-- name: GetCatalogEntry :one
 select catalog_key, display_name, url, header_name, credential_key, allowed_tools, updated_by, created_at, updated_at, causation_id from agent_mcp_catalog_entry where catalog_key = $1
 `
@@ -81,126 +63,6 @@ func (q *Queries) GetCredentialValue(ctx context.Context, credentialKey string) 
 	var value string
 	err := row.Scan(&value)
 	return value, err
-}
-
-const getSurfaceConfiguration = `-- name: GetSurfaceConfiguration :one
-select surface_key, harness, model, effort, remote_control, permission_mode, activity_tracking, system_prompt, initial_prompt, updated_by, created_at, updated_at, causation_id, disabled_plugins from agent_surface_configuration where surface_key = $1
-`
-
-func (q *Queries) GetSurfaceConfiguration(ctx context.Context, surfaceKey string) (AgentSurfaceConfiguration, error) {
-	row := q.db.QueryRow(ctx, getSurfaceConfiguration, surfaceKey)
-	var i AgentSurfaceConfiguration
-	err := row.Scan(
-		&i.SurfaceKey,
-		&i.Harness,
-		&i.Model,
-		&i.Effort,
-		&i.RemoteControl,
-		&i.PermissionMode,
-		&i.ActivityTracking,
-		&i.SystemPrompt,
-		&i.InitialPrompt,
-		&i.UpdatedBy,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-		&i.CausationID,
-		&i.DisabledPlugins,
-	)
-	return i, err
-}
-
-const insertExternalAttachment = `-- name: InsertExternalAttachment :exec
-insert into agent_surface_external_mcp_attachment (id, surface_key, catalog_key, position)
-values ($1, $2, $3, $4)
-`
-
-type InsertExternalAttachmentParams struct {
-	ID         string
-	SurfaceKey string
-	CatalogKey string
-	Position   int32
-}
-
-func (q *Queries) InsertExternalAttachment(ctx context.Context, arg InsertExternalAttachmentParams) error {
-	_, err := q.db.Exec(ctx, insertExternalAttachment,
-		arg.ID,
-		arg.SurfaceKey,
-		arg.CatalogKey,
-		arg.Position,
-	)
-	return err
-}
-
-const insertMcpAttachment = `-- name: InsertMcpAttachment :exec
-insert into agent_surface_mcp_attachment (id, surface_key, server_key, position, narrow_project, narrow_repository,
-                                          narrow_workspace, read_only, allowed_tools)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-`
-
-type InsertMcpAttachmentParams struct {
-	ID               string
-	SurfaceKey       string
-	ServerKey        string
-	Position         int32
-	NarrowProject    bool
-	NarrowRepository bool
-	NarrowWorkspace  bool
-	ReadOnly         bool
-	AllowedTools     string
-}
-
-func (q *Queries) InsertMcpAttachment(ctx context.Context, arg InsertMcpAttachmentParams) error {
-	_, err := q.db.Exec(ctx, insertMcpAttachment,
-		arg.ID,
-		arg.SurfaceKey,
-		arg.ServerKey,
-		arg.Position,
-		arg.NarrowProject,
-		arg.NarrowRepository,
-		arg.NarrowWorkspace,
-		arg.ReadOnly,
-		arg.AllowedTools,
-	)
-	return err
-}
-
-const insertSurfaceRevision = `-- name: InsertSurfaceRevision :exec
-insert into agent_surface_configuration_revision (id, surface_key, changed_by, changed_at, snapshot)
-values ($1, $2, $3, $4, $5)
-`
-
-type InsertSurfaceRevisionParams struct {
-	ID         string
-	SurfaceKey string
-	ChangedBy  *string
-	ChangedAt  time.Time
-	Snapshot   string
-}
-
-func (q *Queries) InsertSurfaceRevision(ctx context.Context, arg InsertSurfaceRevisionParams) error {
-	_, err := q.db.Exec(ctx, insertSurfaceRevision,
-		arg.ID,
-		arg.SurfaceKey,
-		arg.ChangedBy,
-		arg.ChangedAt,
-		arg.Snapshot,
-	)
-	return err
-}
-
-const latestSurfaceChange = `-- name: LatestSurfaceChange :one
-select changed_at from agent_surface_configuration_revision where surface_key not like 'guide.%'
-order by changed_at desc limit 1
-`
-
-// The newest surface revision outside the guide's own keys: the agent
-// configuration document a desk is created with carries it, so the desk's
-// spec moves only when a surface does (Java latestChangeAt).
-func (q *Queries) LatestSurfaceChange(ctx context.Context) (time.Time, error) {
-	row := q.db.QueryRow(ctx, latestSurfaceChange)
-	var changed_at time.Time
-	err := row.Scan(&changed_at)
-	return changed_at, err
 }
 
 const listCapabilitiesNewestFirst = `-- name: ListCapabilitiesNewestFirst :many
@@ -245,9 +107,11 @@ func (q *Queries) ListCapabilitiesNewestFirst(ctx context.Context) ([]AgentHarne
 }
 
 const listCatalogEntries = `-- name: ListCatalogEntries :many
+
 select catalog_key, display_name, url, header_name, credential_key, allowed_tools, updated_by, created_at, updated_at, causation_id from agent_mcp_catalog_entry order by catalog_key
 `
 
+// Agent configuration: external MCP catalog, write-only credentials, and harness capabilities (qits-3394, qits-6154).
 func (q *Queries) ListCatalogEntries(ctx context.Context) ([]AgentMcpCatalogEntry, error) {
 	rows, err := q.db.Query(ctx, listCatalogEntries)
 	if err != nil {
@@ -267,36 +131,6 @@ func (q *Queries) ListCatalogEntries(ctx context.Context) ([]AgentMcpCatalogEntr
 			&i.UpdatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.CausationID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listCatalogKeyAttachments = `-- name: ListCatalogKeyAttachments :many
-select id, surface_key, catalog_key, position, causation_id from agent_surface_external_mcp_attachment where catalog_key = $1 order by surface_key
-`
-
-func (q *Queries) ListCatalogKeyAttachments(ctx context.Context, catalogKey string) ([]AgentSurfaceExternalMcpAttachment, error) {
-	rows, err := q.db.Query(ctx, listCatalogKeyAttachments, catalogKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AgentSurfaceExternalMcpAttachment
-	for rows.Next() {
-		var i AgentSurfaceExternalMcpAttachment
-		if err := rows.Scan(
-			&i.ID,
-			&i.SurfaceKey,
-			&i.CatalogKey,
-			&i.Position,
 			&i.CausationID,
 		); err != nil {
 			return nil, err
@@ -354,209 +188,6 @@ func (q *Queries) ListCredentialInfos(ctx context.Context) ([]ListCredentialInfo
 	for rows.Next() {
 		var i ListCredentialInfosRow
 		if err := rows.Scan(&i.CredentialKey, &i.UpdatedAt, &i.UpdatedBy); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listExternalAttachments = `-- name: ListExternalAttachments :many
-select id, surface_key, catalog_key, position, causation_id from agent_surface_external_mcp_attachment order by surface_key, position
-`
-
-func (q *Queries) ListExternalAttachments(ctx context.Context) ([]AgentSurfaceExternalMcpAttachment, error) {
-	rows, err := q.db.Query(ctx, listExternalAttachments)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AgentSurfaceExternalMcpAttachment
-	for rows.Next() {
-		var i AgentSurfaceExternalMcpAttachment
-		if err := rows.Scan(
-			&i.ID,
-			&i.SurfaceKey,
-			&i.CatalogKey,
-			&i.Position,
-			&i.CausationID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listMcpAttachments = `-- name: ListMcpAttachments :many
-select id, surface_key, server_key, position, narrow_project, narrow_repository, narrow_workspace, read_only, allowed_tools, causation_id from agent_surface_mcp_attachment order by surface_key, position
-`
-
-func (q *Queries) ListMcpAttachments(ctx context.Context) ([]AgentSurfaceMcpAttachment, error) {
-	rows, err := q.db.Query(ctx, listMcpAttachments)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AgentSurfaceMcpAttachment
-	for rows.Next() {
-		var i AgentSurfaceMcpAttachment
-		if err := rows.Scan(
-			&i.ID,
-			&i.SurfaceKey,
-			&i.ServerKey,
-			&i.Position,
-			&i.NarrowProject,
-			&i.NarrowRepository,
-			&i.NarrowWorkspace,
-			&i.ReadOnly,
-			&i.AllowedTools,
-			&i.CausationID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSurfaceConfigurations = `-- name: ListSurfaceConfigurations :many
-
-select surface_key, harness, model, effort, remote_control, permission_mode, activity_tracking, system_prompt, initial_prompt, updated_by, created_at, updated_at, causation_id, disabled_plugins from agent_surface_configuration order by surface_key
-`
-
-// Agent configuration (qits-3394).
-func (q *Queries) ListSurfaceConfigurations(ctx context.Context) ([]AgentSurfaceConfiguration, error) {
-	rows, err := q.db.Query(ctx, listSurfaceConfigurations)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AgentSurfaceConfiguration
-	for rows.Next() {
-		var i AgentSurfaceConfiguration
-		if err := rows.Scan(
-			&i.SurfaceKey,
-			&i.Harness,
-			&i.Model,
-			&i.Effort,
-			&i.RemoteControl,
-			&i.PermissionMode,
-			&i.ActivityTracking,
-			&i.SystemPrompt,
-			&i.InitialPrompt,
-			&i.UpdatedBy,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.CausationID,
-			&i.DisabledPlugins,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSurfaceExternalAttachments = `-- name: ListSurfaceExternalAttachments :many
-select id, surface_key, catalog_key, position, causation_id from agent_surface_external_mcp_attachment where surface_key = $1 order by position
-`
-
-func (q *Queries) ListSurfaceExternalAttachments(ctx context.Context, surfaceKey string) ([]AgentSurfaceExternalMcpAttachment, error) {
-	rows, err := q.db.Query(ctx, listSurfaceExternalAttachments, surfaceKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AgentSurfaceExternalMcpAttachment
-	for rows.Next() {
-		var i AgentSurfaceExternalMcpAttachment
-		if err := rows.Scan(
-			&i.ID,
-			&i.SurfaceKey,
-			&i.CatalogKey,
-			&i.Position,
-			&i.CausationID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSurfaceMcpAttachments = `-- name: ListSurfaceMcpAttachments :many
-select id, surface_key, server_key, position, narrow_project, narrow_repository, narrow_workspace, read_only, allowed_tools, causation_id from agent_surface_mcp_attachment where surface_key = $1 order by position
-`
-
-func (q *Queries) ListSurfaceMcpAttachments(ctx context.Context, surfaceKey string) ([]AgentSurfaceMcpAttachment, error) {
-	rows, err := q.db.Query(ctx, listSurfaceMcpAttachments, surfaceKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AgentSurfaceMcpAttachment
-	for rows.Next() {
-		var i AgentSurfaceMcpAttachment
-		if err := rows.Scan(
-			&i.ID,
-			&i.SurfaceKey,
-			&i.ServerKey,
-			&i.Position,
-			&i.NarrowProject,
-			&i.NarrowRepository,
-			&i.NarrowWorkspace,
-			&i.ReadOnly,
-			&i.AllowedTools,
-			&i.CausationID,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listSurfaceRevisions = `-- name: ListSurfaceRevisions :many
-select id, surface_key, changed_by, changed_at, snapshot, causation_id from agent_surface_configuration_revision where surface_key = $1 order by changed_at desc, id desc
-`
-
-// A surface's trail, newest first.
-func (q *Queries) ListSurfaceRevisions(ctx context.Context, surfaceKey string) ([]AgentSurfaceConfigurationRevision, error) {
-	rows, err := q.db.Query(ctx, listSurfaceRevisions, surfaceKey)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AgentSurfaceConfigurationRevision
-	for rows.Next() {
-		var i AgentSurfaceConfigurationRevision
-		if err := rows.Scan(
-			&i.ID,
-			&i.SurfaceKey,
-			&i.ChangedBy,
-			&i.ChangedAt,
-			&i.Snapshot,
-			&i.CausationID,
-		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -677,55 +308,6 @@ func (q *Queries) UpsertCredential(ctx context.Context, arg UpsertCredentialPara
 		arg.Value,
 		arg.UpdatedAt,
 		arg.UpdatedBy,
-	)
-	return err
-}
-
-const upsertSurfaceConfiguration = `-- name: UpsertSurfaceConfiguration :exec
-insert into agent_surface_configuration (surface_key, harness, model, effort, remote_control, permission_mode,
-                                         activity_tracking, system_prompt, initial_prompt, disabled_plugins,
-                                         updated_by, created_at, updated_at)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $12)
-on conflict (surface_key) do update
-    set harness = excluded.harness, model = excluded.model, effort = excluded.effort,
-        remote_control = excluded.remote_control, permission_mode = excluded.permission_mode,
-        activity_tracking = excluded.activity_tracking, system_prompt = excluded.system_prompt,
-        initial_prompt = excluded.initial_prompt, disabled_plugins = excluded.disabled_plugins,
-        updated_by = excluded.updated_by, updated_at = excluded.updated_at
-`
-
-type UpsertSurfaceConfigurationParams struct {
-	SurfaceKey       string
-	Harness          string
-	Model            string
-	Effort           string
-	RemoteControl    bool
-	PermissionMode   string
-	ActivityTracking bool
-	SystemPrompt     string
-	InitialPrompt    string
-	DisabledPlugins  []string
-	UpdatedBy        *string
-	CreatedAt        time.Time
-}
-
-// Writes a surface's row; a new row is created at updated_at, an existing
-// one keeps its created_at. The update locks the row until the transaction
-// ends, so two writes of one surface run one after the other.
-func (q *Queries) UpsertSurfaceConfiguration(ctx context.Context, arg UpsertSurfaceConfigurationParams) error {
-	_, err := q.db.Exec(ctx, upsertSurfaceConfiguration,
-		arg.SurfaceKey,
-		arg.Harness,
-		arg.Model,
-		arg.Effort,
-		arg.RemoteControl,
-		arg.PermissionMode,
-		arg.ActivityTracking,
-		arg.SystemPrompt,
-		arg.InitialPrompt,
-		arg.DisabledPlugins,
-		arg.UpdatedBy,
-		arg.CreatedAt,
 	)
 	return err
 }

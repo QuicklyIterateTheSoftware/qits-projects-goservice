@@ -36,32 +36,33 @@ func TestTheCatalog(t *testing.T) {
 	if code, out := f.call("PUT", "/agent-mcp-catalog/weather", f.admin, b); code != 200 || out["displayName"] != "Weather 2" {
 		t.Fatal(code, out)
 	}
-	// Attached, the entry names its surfaces, and its delete is refused.
-	surface := work("")
-	surface["externalMcpServers"] = []any{"weather"}
-	for _, s := range []string{"epic.chat", "project.work"} {
-		if code, _ := f.call("PUT", "/agent-surfaces/"+s, f.admin, surface); code != 200 {
-			t.Fatal(code)
-		}
-	}
+	// With no code-declared surface attachments, catalog lists entries with empty attachedBy.
 	code, out = f.call("GET", "/agent-mcp-catalog", f.env.Idp.Mint(t, "qits:agent"), nil)
 	entries := out["entries"].([]any)
 	if code != 200 || len(entries) != 2 || entries[0].(map[string]any)["key"] != "maps" ||
-		strings.Join(asStrings(entries[1].(map[string]any)["attachedBy"]), ",") != "epic.chat,project.work" ||
+		len(entries[1].(map[string]any)["attachedBy"].([]any)) != 0 ||
 		strings.Join(asStrings(out["reservedKeys"]), ",") != "repository,observability,actions,qits" {
 		t.Fatal(code, out)
 	}
-	if _, out := f.call("GET", "/agent-mcp-catalog/weather", f.admin, nil); len(out["attachedBy"].([]any)) != 2 {
-		t.Fatal(out)
+	// When code-defined surfaces attach an entry, Catalog/Entry report attachedBy sorted and DeleteEntry refuses.
+	attachedSvc := f.s.WithExternalMcpKeys(func(surface string) []string {
+		if surface == "project.work" || surface == "epic.chat" {
+			return []string{"weather"}
+		}
+		return nil
+	})
+	cat, err := attachedSvc.Catalog(bg)
+	if err != nil || len(cat) != 2 || strings.Join(cat[1].AttachedBy, ",") != "epic.chat,project.work" {
+		t.Fatal(cat, err)
 	}
-	if code, out := f.call("DELETE", "/agent-mcp-catalog/weather", f.admin, nil); code != 400 ||
-		!strings.HasPrefix(out["message"].(string), "`weather` is still attached by epic.chat, project.work. Detach it") {
-		t.Fatal(code, out)
+	if e, err := attachedSvc.Entry(bg, "weather"); err != nil || strings.Join(e.AttachedBy, ",") != "epic.chat,project.work" {
+		t.Fatal(e, err)
 	}
-	surface["externalMcpServers"] = []any{}
-	for _, s := range []string{"epic.chat", "project.work"} {
-		f.call("PUT", "/agent-surfaces/"+s, f.admin, surface)
+	if err := attachedSvc.DeleteEntry(bg, "weather"); err == nil ||
+		!strings.HasPrefix(err.Error(), "`weather` is still attached by epic.chat, project.work. Detach it") {
+		t.Fatal(err)
 	}
+	// Unattached, the entry deletes cleanly over HTTP.
 	if code, _ := f.call("DELETE", "/agent-mcp-catalog/%20weather", f.admin, nil); code != 204 {
 		t.Fatal(code)
 	}
@@ -205,7 +206,7 @@ func TestACredentialAnEntryNamesIsNotDeleted(t *testing.T) {
 
 // TestNoAnswerLogOrEventCarriesASecret: a credential's value leaves only in
 // the agent configuration document (document_test.go), never in an
-// editor's answer, a revision snapshot, a log line, an event or an error.
+// editor's answer, a log line, an event or an error.
 func TestNoAnswerLogOrEventCarriesASecret(t *testing.T) {
 	f := setup(t)
 	const secret = "Bearer s3cr3t-VALUE-9f2c"
@@ -217,11 +218,8 @@ func TestNoAnswerLogOrEventCarriesASecret(t *testing.T) {
 	}
 	record("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, map[string]any{"value": secret})
 	record("PUT", "/agent-mcp-catalog/weather", f.admin, weather())
-	surface := work("")
-	surface["externalMcpServers"] = []any{"weather"}
-	record("PUT", "/agent-surfaces/epic.chat", f.admin, surface)
 	for _, p := range []string{"/agent-mcp-catalog", "/agent-mcp-catalog/weather", "/agent-mcp-catalog/credentials", "/agent-surfaces",
-		"/agent-surfaces/epic.chat", "/agent-surfaces/epic.chat/revisions"} {
+		"/agent-surfaces/epic.chat"} {
 		record("GET", p, f.admin, nil)
 		record("GET", p, agent, nil)
 	}
@@ -229,18 +227,10 @@ func TestNoAnswerLogOrEventCarriesASecret(t *testing.T) {
 	record("PUT", "/agent-mcp-catalog/credentials/env.BAD-KEY", f.admin, map[string]any{"value": secret})
 	record("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, `{"value": `+secret+`}`)
 	record("PUT", "/agent-mcp-catalog/credentials/env.WEATHER", f.admin, map[string]any{"value": secret + strings.Repeat("x", 16*1024)})
-	record("DELETE", "/agent-mcp-catalog/weather", f.admin, nil)
 	for i, a := range answers {
 		if strings.Contains(a, "s3cr3t") {
 			t.Errorf("answer %d carries the secret: %s", i, a)
 		}
-	}
-	var snapshots string
-	if err := f.env.Deps.DB.QueryRow(bg, "select string_agg(snapshot, '') from agent_surface_configuration_revision").Scan(&snapshots); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(snapshots, "env.WEATHER") || strings.Contains(snapshots, "s3cr3t") {
-		t.Fatal("the snapshots name the key and never the value", snapshots)
 	}
 	if strings.Contains(f.logs.String(), "s3cr3t") {
 		t.Fatal("a log line carries the secret")

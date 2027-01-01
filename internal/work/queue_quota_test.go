@@ -148,18 +148,6 @@ func TestOnlyTheGroupOfItsWorkersHoldsAntigravityBack(t *testing.T) {
 	free(true)
 	u.agyUses("3p")
 	free(false)
-	set := func(harness, model string) {
-		t.Helper()
-		u.exec(`delete from agent_surface_configuration where surface_key = 'project.agent'`)
-		u.must(200, "PUT", "/agent-surfaces/project.agent", u.admin, m{"harness": harness, "model": model, "effort": "", "initialPrompt": "x", "permissionMode": "SKIP_PERMISSIONS", "mcpServers": []any{}})
-	}
-	set("AGY", "Gemini-4-neon")
-	free(true)
-	set("AGY", "claude-sonnet")
-	u.agyUses("gemini")
-	free(false)
-	set("CLAUDE", "gemini-x") // the model is another harness's
-	free(true)
 }
 
 // Off, and before the first pass, the quota is read at the request; without an answer the queue works as before.

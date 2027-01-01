@@ -138,7 +138,6 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"GetRefinement":          func() error { return one(q.GetRefinement(gone, 1)) },
 		"GetRefinementByEntity":  func() error { return one(q.GetRefinementByEntity(gone, "e")) },
 		"SetRefinementSession":   func() error { return q.SetRefinementSession(gone, store.SetRefinementSessionParams{}) },
-		"LatestSurfaceChange":    func() error { return one(q.LatestSurfaceChange(gone)) },
 		"ListProjectRefinements": func() error { return one(q.ListProjectRefinements(gone, "p")) },
 		"ListRefinements":        func() error { return one(q.ListRefinements(gone)) },
 		"SetRefinementDemand":    func() error { return q.SetRefinementDemand(gone, store.SetRefinementDemandParams{}) },

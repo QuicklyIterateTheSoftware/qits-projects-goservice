@@ -117,8 +117,8 @@ func unread(err error) error {
 var bodyNames = map[string]string{
 	"CatalogEntryRequest":  "agentconfig.EntryRequest",
 	"CreateProjectRequest": "projects.CreateRequest",
-	"McpAttachmentRequest": "agentconfig.AttachmentRequest", "NewAttachment": "refinement.image", "NewDesign": "refinement.newDesign",
-	"SaveRequest": "refinement.draftWrite", "SurfaceUpdateRequest": "agentconfig.SurfaceRequest", "UpdateDesign": "refinement.designUpdate",
+	"NewAttachment":        "refinement.image", "NewDesign": "refinement.newDesign",
+	"SaveRequest": "refinement.draftWrite", "UpdateDesign": "refinement.designUpdate",
 }
 
 func shown(wrong *json.UnmarshalTypeError) error {

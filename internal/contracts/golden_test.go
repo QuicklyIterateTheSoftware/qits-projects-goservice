@@ -45,8 +45,8 @@ var served = []string{
 	"listWorkDossier", "createWorkDossierPage", "getWorkDossierPage", "putWorkDossierPage",
 	"moveWorkDossierPage", "deleteWorkDossierPage", "listWorkDossierAssets",
 	"getWorkDossierAssetContent", "inlineWorkDossierAsset",
-	// qits-3394: agent surfaces.
-	"listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "listAgentSurfaceRevisions",
+	// qits-3394, qits-6154: agent surfaces (code-only, read-only).
+	"listAgentSurfaces", "getAgentSurface",
 	// qits-3394: the MCP catalog and its credentials.
 	"listAgentMcpCatalog", "getAgentMcpCatalogEntry", "saveAgentMcpCatalogEntry",
 	"deleteAgentMcpCatalogEntry", "listAgentMcpCredentials", "setAgentMcpCredential",

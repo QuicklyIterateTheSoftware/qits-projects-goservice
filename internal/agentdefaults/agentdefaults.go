@@ -1,19 +1,15 @@
 // Package agentdefaults is what agent configuration ships with (Java
 // AgentSurfaceDefaults, DevelopmentGuideDefaults): the surfaces and their
-// shipped configurations, the MCP server keys, the development guide's
-// parts, and the texts each shipped before, which the boot rolls unedited
-// rows forward from.
+// code-defined configurations, the MCP server keys, and the development
+// guide's parts.
 //
-// The texts are data: texts/<Java class>/<Java constant>.txt, each the exact
-// value of the Java constant, extracted once from the Java source and checked
-// against javac's values (qits-3394). checksums_test.go pins every file, so a
-// hand edit shows. Only the composition is code.
+// The texts are data: texts/<Java class>/<Java constant>.txt. checksums_test.go
+// pins every file, so a hand edit shows. Only the composition is code.
 package agentdefaults
 
 import (
 	"bytes"
 	"embed"
-	"slices"
 	"strings"
 	"text/template"
 
@@ -47,18 +43,6 @@ func form(class, name string, queue bool) string {
 	return out.String()
 }
 
-// forms are the forms of the texts named, one for a text without a part for the queue.
-func forms(class string, names ...string) []string {
-	var out []string
-	for _, n := range names {
-		off, on := text(class, n), queued(class, n)
-		if out = append(out, off); on != off {
-			out = append(out, on)
-		}
-	}
-	return out
-}
-
 func surfaceText(name string) string { return text("AgentSurfaceDefaults", name) }
 
 func guideText(name string) string { return text("DevelopmentGuideDefaults", name) }
@@ -80,8 +64,7 @@ const (
 	ProjectAgent     = "project.agent"
 )
 
-// Surfaces are the shipped surfaces in the editor's order: what the boot
-// seeds and what the listing leads with.
+// Surfaces are the code-defined surfaces in listing order.
 func Surfaces() []string {
 	return []string{ProjectWork, EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent, EpicAutonomous, TicketDispatch,
 		ProjectDelivery, ProjectUIBuilder, ProjectAgent}
@@ -136,6 +119,7 @@ var (
 	// the orchestration prompt, then the brief on asking the desk.
 	composedRunBrief          = composedRunPrompt + "\n\n" + agentDeskBrief
 	deliveryDesk              = surfaceText("DELIVERY_DESK_PROMPT")
+	deliveryDeskQueued        = queued("AgentSurfaceDefaults", "DELIVERY_DESK_PROMPT")
 	uiBuilder                 = surfaceText("UI_BUILDER_PROMPT")
 	projectAgentPrompt        = surfaceText("PROJECT_AGENT_PROMPT")
 	projectAgentInitialPrompt = surfaceText("PROJECT_AGENT_INITIAL_PROMPT")
@@ -156,9 +140,15 @@ func surface(key string, remoteControl bool, systemPrompt, initialPrompt string,
 		Model: "", Effort: ""}
 }
 
-// shipped is a surface's shipped configuration; ok is false for a key that
-// ships none.
-func shipped(key string) (Configuration, bool) {
+// ExternalMcpKeys are the external MCP catalog keys declared in code for a
+// surface, in order. None are currently declared.
+func ExternalMcpKeys(key string) []string {
+	return nil
+}
+
+// shipped is a surface's code-defined configuration; ok is false for a key
+// that ships none.
+func shipped(key string, queueOn bool) (Configuration, bool) {
 	switch key {
 	case ProjectWork:
 		return surface(key, true, "", "", qits(false)), true
@@ -171,13 +161,18 @@ func shipped(key string) (Configuration, bool) {
 	case TicketDispatch:
 		return surface(key, true, composedRunBrief, surfaceText("WORKSPACE_TASK_PROMPT_BOOTSTRAP"), qits(true)), true
 	case ProjectDelivery:
-		return surface(key, true, deliveryDesk, "", qits(false)), true
+		prompt := deliveryDesk
+		if queueOn {
+			prompt = deliveryDeskQueued
+		}
+		return surface(key, true, prompt, "", qits(false)), true
 	case ProjectUIBuilder:
 		return surface(key, true, uiBuilder, "", qits(false)), true
 	case ProjectAgent:
 		c := surface(key, true, projectAgentPrompt, projectAgentInitialPrompt, qits(false))
 		c.DisabledPlugins = []string{
 			"gopls-lsp@claude-plugins-official",
+			"jdtls-lsp@claude-plugins-official",
 			"typescript-lsp@claude-plugins-official",
 		}
 		return c, true
@@ -186,14 +181,18 @@ func shipped(key string) (Configuration, bool) {
 	return none, false
 }
 
-// Shipped is what a surface reads as when no row holds it (Java
-// AgentSurfaceDefaults.shippedDefault): a guide part as its surface, a
-// shipped surface its default, anything else the neutral default.
-func Shipped(key string) Configuration {
+// Shipped is a surface's code-defined configuration with the queue off: a guide
+// part as its surface, a shipped surface its configuration, anything else the
+// neutral default.
+func Shipped(key string) Configuration { return ShippedForQueue(key, false) }
+
+// ShippedForQueue is a surface's code-defined configuration rendered for the
+// queue mode (project.delivery and guide.desk vary with queueOn).
+func ShippedForQueue(key string, queueOn bool) Configuration {
 	if IsGuideKey(key) {
-		return GuideSurface(key)
+		return GuideSurfaceForQueue(key, queueOn)
 	}
-	if c, ok := shipped(key); ok {
+	if c, ok := shipped(key, queueOn); ok {
 		return c
 	}
 	return Neutral(key)
@@ -207,101 +206,6 @@ func Neutral(key string) Configuration {
 		Model: "", Effort: "", RemoteControl: false, SystemPrompt: "", InitialPrompt: ""}
 }
 
-// Rollout is one surface's previous shipped prompts of one kind, the system or
-// the first one, oldest first, and its current one: a stored prompt equal to a
-// previous one was never edited, and the boot rewrites it to the current one.
-type Rollout struct {
-	Surface  string
-	Previous []string
-	Current  string
-}
-
-// BriefRollouts are the workspace and composed surfaces' briefs, the UI
-// builder's (Java AgentBriefRollout) and the project agent's.
-func BriefRollouts() []Rollout {
-	var out []Rollout
-	before6149Desk := surfaceText("QITS_6149_AGENT_DESK_BRIEF")
-	for _, s := range []string{EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent} {
-		out = append(out, Rollout{Surface: s, Previous: []string{"", surfaceText("QITS_1724_AGENT_DESK_BRIEF"), before6149Desk}, Current: agentDeskBrief})
-	}
-	before5423 := surfaceText("QITS_5423_COMPOSED_RUN_PROMPT")
-	before1724 := before5423 + "\n\n" + surfaceText("QITS_1724_AGENT_DESK_BRIEF")
-	for _, s := range []string{EpicAutonomous, TicketDispatch} {
-		out = append(out, Rollout{Surface: s, Previous: []string{
-			before5423,
-			before1724,
-			before5423 + "\n\n" + before6149Desk,
-			composedRunPrompt + "\n\n" + before6149Desk,
-		}, Current: composedRunBrief})
-	}
-	out = append(out, Rollout{Surface: ProjectUIBuilder, Current: uiBuilder, Previous: surfaceTexts(
-		"QITS_2154_UI_BUILDER_PROMPT", "QITS_2156_UI_BUILDER_PROMPT", "QITS_2499_UI_BUILDER_PROMPT", "QITS_5330_UI_BUILDER_PROMPT",
-		"QITS_5400_UI_BUILDER_PROMPT", "QITS_5423_UI_BUILDER_PROMPT", "QITS_5425_UI_BUILDER_PROMPT", "QITS_6096_UI_BUILDER_PROMPT",
-		"QITS_6149_UI_BUILDER_PROMPT")})
-	out = append(out, Rollout{Surface: ProjectAgent, Current: projectAgentPrompt, Previous: slices.DeleteFunc(surfaceTexts(
-		"QITS_5415_PREVIOUS_PROJECT_AGENT_PROMPT", "QITS_5400_PROJECT_AGENT_PROMPT", "QITS_5423_PREVIOUS_PROJECT_AGENT_PROMPT",
-		// Its form for the queue is the one form there is now.
-		"QITS_5425_PREVIOUS_PROJECT_AGENT_PROMPT", "QITS_6149_PREVIOUS_PROJECT_AGENT_PROMPT"), func(p string) bool { return p == projectAgentPrompt })})
-	return out
-}
-
-// DeliveryDeskRollout is the delivery desk's brief (Java
-// DeliveryDeskBriefRollout).
-func DeliveryDeskRollout() Rollout {
-	return Rollout{Surface: ProjectDelivery, Current: deliveryDesk, Previous: surfaceTexts(
-		"PREVIOUS_DELIVERY_DESK_PROMPT", "QITS_1517_DELIVERY_DESK_PROMPT", "QITS_1560_DELIVERY_DESK_PROMPT",
-		"QITS_1569_DELIVERY_DESK_PROMPT", "QITS_1571_DELIVERY_DESK_PROMPT", "QITS_1568_DELIVERY_DESK_PROMPT",
-		"QITS_1596_DELIVERY_DESK_PROMPT", "QITS_1601_DELIVERY_DESK_PROMPT", "QITS_1597_DELIVERY_DESK_PROMPT",
-		"QITS_1604_DELIVERY_DESK_PROMPT", "QITS_1618_DELIVERY_DESK_PROMPT", "QITS_1621_DELIVERY_DESK_PROMPT",
-		"QITS_1679_DELIVERY_DESK_PROMPT", "QITS_1724_DELIVERY_DESK_PROMPT", "QITS_1748_DELIVERY_DESK_PROMPT",
-		"QITS_1755_DELIVERY_DESK_PROMPT", "QITS_1757_DELIVERY_DESK_PROMPT", "QITS_1759_DELIVERY_DESK_PROMPT",
-		"QITS_634_DELIVERY_DESK_PROMPT", "QITS_1819_DELIVERY_DESK_PROMPT", "QITS_1870_DELIVERY_DESK_PROMPT",
-		"QITS_1899_PRE_DELIVERY_DESK_PROMPT", "QITS_1899_DELIVERY_DESK_PROMPT", "QITS_2089_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_2496_PRE_DELIVERY_DESK_PROMPT", "QITS_2672_PRE_DELIVERY_DESK_PROMPT", "QITS_2573_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_2779_PRE_DELIVERY_DESK_PROMPT", "QITS_2785_PRE_DELIVERY_DESK_PROMPT", "QITS_3095_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_3967_PRE_DELIVERY_DESK_PROMPT", "QITS_4018_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_4237_PRE_DELIVERY_DESK_PROMPT", "QITS_5036_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5058_PRE_DELIVERY_DESK_PROMPT", "QITS_5194_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_4936_PRE_DELIVERY_DESK_PROMPT", "QITS_5250_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5340_PRE_DELIVERY_DESK_PROMPT", "QITS_5400_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5417_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5535_PRE_DELIVERY_DESK_PROMPT", "QITS_5515_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5515_2_PRE_DELIVERY_DESK_PROMPT", "QITS_5559_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5423_PRE_DELIVERY_DESK_PROMPT", "QITS_5513_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5558_PRE_DELIVERY_DESK_PROMPT", "QITS_5859_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_5845_PRE_DELIVERY_DESK_PROMPT", "QITS_5425_PRE_DELIVERY_DESK_PROMPT",
-		"QITS_6131_PRE_DELIVERY_DESK_PROMPT", "QITS_6149_PRE_DELIVERY_DESK_PROMPT")}
-}
-
-// InitialPromptRollouts are the surfaces' previous shipped first prompts. The
-// delivery desk ships none since qits-5515: the platform sends it a message
-// with everything that is open.
-func InitialPromptRollouts() []Rollout {
-	return []Rollout{{Surface: ProjectDelivery, Previous: surfaceTexts("QITS_5515_PRE_DELIVERY_DESK_INITIAL_PROMPT"),
-		Current: Shipped(ProjectDelivery).InitialPrompt}}
-}
-
-// surfaceTexts are the surface texts named, in each of their forms.
-func surfaceTexts(names ...string) []string { return forms("AgentSurfaceDefaults", names...) }
-
-// QueueRollouts are the texts that depend on the queue. agentconfig.FollowQueue
-// rolls each to its form for the queue as it is set now, at the boot after the other rollouts, which leave
-// the form without it. So turning the queue on or off changes the texts with it.
-func QueueRollouts(on bool) []Rollout {
-	var out []Rollout
-	for _, t := range []struct{ surface, class, name string }{
-		{ProjectDelivery, "AgentSurfaceDefaults", "DELIVERY_DESK_PROMPT"},
-		{GuideKey("desk"), "DevelopmentGuideDefaults", "DESK_GUIDE"},
-	} {
-		from, to := text(t.class, t.name), queued(t.class, t.name)
-		if !on {
-			from, to = to, from
-		}
-		out = append(out, Rollout{Surface: t.surface, Previous: []string{from}, Current: to})
-	}
-	return out
-}
-
 // GuidePrefix starts every guide key (Java DevelopmentGuideDefaults).
 const GuidePrefix = "guide."
 
@@ -311,11 +215,11 @@ const FlowKey = GuidePrefix + "flow"
 // GuideKey is a guide variant's key.
 func GuideKey(variant string) string { return GuidePrefix + variant }
 
-// IsGuideKey is true for a guide part's key. Guide parts are surface rows
-// that no launch reads.
+// IsGuideKey is true for a guide part's key. Guide parts are surfaces that no
+// launch reads.
 func IsGuideKey(key string) bool { return strings.HasPrefix(key, GuidePrefix) }
 
-// guideShipped are the guide parts' texts, by key.
+// guideShipped are the guide parts' texts, by key (with the queue off).
 var guideShipped = map[string]string{
 	GuideKey("workstation"):   guideText("WORKSTATION_GUIDE"),
 	GuideKey("desk"):          guideText("DESK_GUIDE"),
@@ -325,56 +229,30 @@ var guideShipped = map[string]string{
 	FlowKey:                   guideText("DEVELOPMENT_FLOW"),
 }
 
+var deskGuideQueued = queued("DevelopmentGuideDefaults", "DESK_GUIDE")
+
 // AdhocAdmin is what the ad-hoc guide says besides to an admin agent (qits-5065). It is no surface:
 // nobody edits what the role must not be used for.
 var AdhocAdmin = guideText("ADHOC_ADMIN_GUIDE")
 
-// GuideKeys are the stored guide parts: one per variant, then the flow.
+// GuideKeys are the guide parts: one per variant, then the flow.
 func GuideKeys() []string {
 	return []string{GuideKey("workstation"), GuideKey("desk"), GuideKey("refinement"),
 		GuideKey("project-agent"), GuideKey("adhoc"), FlowKey}
 }
 
-// GuideSurface is a guide part as a surface row: its text as the system
-// prompt, nothing else set (Java DevelopmentGuideDefaults.asSurface).
-func GuideSurface(key string) Configuration {
-	return Configuration{Surface: key, Harness: apigen.AgentHarnessClaude, PermissionMode: apigen.AgentPermissionModeSkipPermissions, SystemPrompt: guideShipped[key],
+// GuideSurface is a guide part as a surface configuration with the queue off:
+// its text as the system prompt, nothing else set.
+func GuideSurface(key string) Configuration { return GuideSurfaceForQueue(key, false) }
+
+// GuideSurfaceForQueue is a guide part as a surface configuration rendered for
+// the queue mode.
+func GuideSurfaceForQueue(key string, queueOn bool) Configuration {
+	prompt := guideShipped[key]
+	if queueOn && key == GuideKey("desk") {
+		prompt = deskGuideQueued
+	}
+	return Configuration{Surface: key, Harness: apigen.AgentHarnessClaude, PermissionMode: apigen.AgentPermissionModeSkipPermissions, SystemPrompt: prompt,
 		McpServers: []Attachment{}, ExternalMcpServers: []CatalogEntry{}, DisabledPlugins: []string{}, Shipped: true,
 		Model: "", Effort: "", RemoteControl: false, ActivityTracking: false, InitialPrompt: ""}
-}
-
-// GuideRollouts are the guide parts' previous texts (Java
-// DevelopmentGuideDefaults.PREVIOUS).
-func GuideRollouts() []Rollout {
-	g := func(key string, names ...string) Rollout {
-		return Rollout{Surface: key, Previous: forms("DevelopmentGuideDefaults", names...), Current: guideShipped[key]}
-	}
-	return []Rollout{
-		g(GuideKey("workstation"), "QITS_1679_WORKSTATION_GUIDE", "QITS_1724_PREVIOUS_WORKSTATION_GUIDE",
-			"QITS_2082_PREVIOUS_WORKSTATION_GUIDE", "QITS_3131_PREVIOUS_WORKSTATION_GUIDE", "QITS_3118_PREVIOUS_WORKSTATION_GUIDE",
-			"QITS_3177_PREVIOUS_WORKSTATION_GUIDE", "QITS_3298_PREVIOUS_WORKSTATION_GUIDE", "QITS_3462_PREVIOUS_WORKSTATION_GUIDE",
-			"QITS_3428_PREVIOUS_WORKSTATION_GUIDE", "QITS_3967_PREVIOUS_WORKSTATION_GUIDE", "QITS_4042_PREVIOUS_WORKSTATION_GUIDE",
-			"QITS_5418_PREVIOUS_WORKSTATION_GUIDE", "QITS_5423_PREVIOUS_WORKSTATION_GUIDE"),
-		g(GuideKey("desk"), "QITS_1679_DESK_GUIDE", "QITS_1689_DESK_GUIDE", "QITS_1725_DESK_GUIDE", "QITS_1751_DESK_GUIDE",
-			"QITS_1756_DESK_GUIDE", "QITS_1755_DESK_GUIDE", "QITS_1819_DESK_GUIDE", "QITS_1899_DESK_GUIDE", "QITS_2573_DESK_GUIDE",
-			"QITS_3967_DESK_GUIDE", "QITS_5423_DESK_GUIDE", "QITS_5425_DESK_GUIDE", "QITS_5869_DESK_GUIDE", "QITS_6149_DESK_GUIDE"),
-		g(GuideKey("refinement"), "QITS_1679_REFINEMENT_GUIDE", "QITS_4018_PREVIOUS_REFINEMENT_GUIDE", "QITS_5425_PREVIOUS_REFINEMENT_GUIDE", "QITS_6149_PREVIOUS_REFINEMENT_GUIDE"),
-		g(FlowKey, "QITS_1679_DEVELOPMENT_FLOW", "QITS_1724_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1665_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_1774_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1790_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1816_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_706_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1899_PREVIOUS_DEVELOPMENT_FLOW", "QITS_1960_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_3131_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3118_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3177_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_3298_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3462_PREVIOUS_DEVELOPMENT_FLOW", "QITS_3967_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_4018_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5054_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5120_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_5150_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5126_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5194_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5250_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_5379_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5415_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5025_PREVIOUS_DEVELOPMENT_FLOW",
-			"QITS_5423_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5552_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5425_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5771_PREVIOUS_DEVELOPMENT_FLOW", "QITS_5677_PREVIOUS_DEVELOPMENT_FLOW", "QITS_6131_PREVIOUS_DEVELOPMENT_FLOW", "QITS_6149_PREVIOUS_DEVELOPMENT_FLOW"),
-		g(GuideKey("project-agent"), "QITS_3428_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_3967_PREVIOUS_PROJECT_AGENT_GUIDE",
-			"QITS_5035_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5054_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5415_PREVIOUS_PROJECT_AGENT_GUIDE",
-			"QITS_5423_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5552_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5559_PREVIOUS_PROJECT_AGENT_GUIDE",
-			"QITS_5425_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5771_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_5866_PREVIOUS_PROJECT_AGENT_GUIDE",
-			"QITS_5869_PREVIOUS_PROJECT_AGENT_GUIDE", "QITS_6149_PREVIOUS_PROJECT_AGENT_GUIDE"),
-		g(GuideKey("adhoc"), "QITS_5035_PREVIOUS_ADHOC_GUIDE", "QITS_5035_RELEASED_ADHOC_GUIDE",
-			"QITS_5054_PREVIOUS_ADHOC_GUIDE", "QITS_5133_PREVIOUS_ADHOC_GUIDE", "QITS_5415_PREVIOUS_ADHOC_GUIDE", "QITS_5423_PREVIOUS_ADHOC_GUIDE",
-			"QITS_5552_PREVIOUS_ADHOC_GUIDE", "QITS_5771_PREVIOUS_ADHOC_GUIDE", "QITS_6149_PREVIOUS_ADHOC_GUIDE"),
-	}
 }

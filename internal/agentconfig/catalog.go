@@ -26,20 +26,17 @@ func toEntry(row store.AgentMcpCatalogEntry, attachedBy []string) CatalogEntry {
 		CredentialKey: row.CredentialKey, AllowedTools: decodeLines(row.AllowedTools), AttachedBy: attachedBy}
 }
 
-// attachedTo are the catalog entries a surface attaches, in order, each
-// without its attachedBy. An attachment whose entry is gone (a hand edit or
-// a restore) is skipped with a warning rather than failing the read.
+// attachedTo are the catalog entries a code-defined surface attaches, in
+// order, each without its attachedBy. An attachment whose entry is absent from
+// the catalog is skipped with a warning rather than failing the read.
 func (s Service) attachedTo(ctx context.Context, q *store.Queries, surface string) ([]CatalogEntry, error) {
-	attachments, err := q.ListSurfaceExternalAttachments(ctx, surface)
-	if err != nil {
-		return nil, err
-	}
+	keys := s.externalMcpKeys(surface)
 	out := []CatalogEntry{}
-	for _, a := range attachments {
-		row, err := q.GetCatalogEntry(ctx, a.CatalogKey)
+	for _, catalogKey := range keys {
+		row, err := q.GetCatalogEntry(ctx, catalogKey)
 		if errors.Is(err, pgx.ErrNoRows) {
 			s.log().Warn("a surface attaches an MCP catalog entry that no longer exists; ignoring it",
-				"surface", a.SurfaceKey, "entry", a.CatalogKey)
+				"surface", surface, "entry", catalogKey)
 			continue
 		}
 		if err != nil {
@@ -50,32 +47,17 @@ func (s Service) attachedTo(ctx context.Context, q *store.Queries, surface strin
 	return out, nil
 }
 
-// knownKeys are the catalog's keys, in order.
-func (s Service) knownKeys(ctx context.Context, q *store.Queries) ([]string, error) {
-	rows, err := q.ListCatalogEntries(ctx)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, len(rows))
-	for i, r := range rows {
-		out[i] = r.CatalogKey
-	}
-	return out, nil
-}
-
-// surfacesAttaching are the surfaces that attach an entry, each once.
-func surfacesAttaching(ctx context.Context, q *store.Queries, key string) ([]string, error) {
-	rows, err := q.ListCatalogKeyAttachments(ctx, key)
-	if err != nil {
-		return nil, err
-	}
+// surfacesAttaching are the code-defined surfaces that attach an entry, each
+// once, in sorted surface-key order.
+func (s Service) surfacesAttaching(key string) []string {
 	out := []string{}
-	for _, r := range rows {
-		if !slices.Contains(out, r.SurfaceKey) {
-			out = append(out, r.SurfaceKey)
+	for _, surface := range agentdefaults.Surfaces() {
+		if slices.Contains(s.externalMcpKeys(surface), key) && !slices.Contains(out, surface) {
+			out = append(out, surface)
 		}
 	}
-	return out, nil
+	slices.Sort(out)
+	return out
 }
 
 // errNoEntry: the catalog holds no entry under the key.
@@ -91,11 +73,7 @@ func (s Service) entry(ctx context.Context, q *store.Queries, key string) (Catal
 	if err != nil {
 		return CatalogEntry{}, err
 	}
-	attached, err := surfacesAttaching(ctx, q, key)
-	if err != nil {
-		return CatalogEntry{}, err
-	}
-	return toEntry(row, attached), nil
+	return toEntry(row, s.surfacesAttaching(key)), nil
 }
 
 // The catalog's rules (Java AgentMcpCatalog).
@@ -222,26 +200,13 @@ func requireCredentialPair(header, key string) error {
 
 // Catalog is every entry, in key order, each with the surfaces attaching it.
 func (s Service) Catalog(ctx context.Context) ([]CatalogEntry, error) {
-	q := s.q()
-	attachments, err := q.ListExternalAttachments(ctx)
-	if err != nil {
-		return nil, err
-	}
-	attachedBy := map[string][]string{}
-	for _, a := range attachments {
-		attachedBy[a.CatalogKey] = append(attachedBy[a.CatalogKey], a.SurfaceKey)
-	}
-	rows, err := q.ListCatalogEntries(ctx)
+	rows, err := s.q().ListCatalogEntries(ctx)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]CatalogEntry, len(rows))
 	for i, r := range rows {
-		by := attachedBy[r.CatalogKey]
-		if by == nil {
-			by = []string{}
-		}
-		out[i] = toEntry(r, by)
+		out[i] = toEntry(r, s.surfacesAttaching(r.CatalogKey))
 	}
 	return out, nil
 }
@@ -322,10 +287,7 @@ func (s Service) DeleteEntry(ctx context.Context, key string) error {
 			}
 			return err
 		}
-		attached, err := surfacesAttaching(ctx, q, k)
-		if err != nil {
-			return err
-		}
+		attached := s.surfacesAttaching(k)
 		if len(attached) > 0 {
 			return badRequest("`" + k + "` is still attached by " + strings.Join(attached, ", ") + ". Detach it from those" +
 				" surfaces first — deleting it here would leave them naming a server that does not exist.")

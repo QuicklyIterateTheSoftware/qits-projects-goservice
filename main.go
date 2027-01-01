@@ -26,7 +26,6 @@ import (
 	"qits.wohlben.eu/qits-integrations-golib/telemetry"
 	"qits.wohlben.eu/qits-integrations-golib/tlscert"
 	"qits.wohlben.eu/qits-integrations-golib/tlsserve"
-	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
 	internalcert "qits.wohlben.eu/qits-projects-goservice/internal/certificate"
@@ -204,10 +203,6 @@ func run(ctx context.Context, listening func(plain, secure net.Addr)) error {
 			log.Warn("the idea status reconcile failed; the next boot tries again", "error", err)
 		}
 	}()
-
-	// Seed and roll forward the shipped agent configuration, beside serving:
-	// a surface without its row reads as its shipped default meanwhile.
-	go agentconfig.Service{D: d}.Boot(ctx)
 
 	// The agents' waits that cross the debounce, every 10 s, and the
 	// pre-approved runs their met needs left held, once at boot.

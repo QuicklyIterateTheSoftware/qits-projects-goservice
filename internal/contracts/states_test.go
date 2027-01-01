@@ -116,13 +116,6 @@ func (b *backend) sql(query string, args ...any) {
 	}
 }
 
-// bootSurfaces seeds every shipped surface, as the Java boot does.
-func (b *backend) bootSurfaces() {
-	if n := (agentconfig.Service{D: b.env.Deps}).SeedSurfaces(context.Background()); n != 10 {
-		b.t.Fatalf("seeding: %d surfaces seeded, not 9", n)
-	}
-}
-
 // reportCapabilities records a container's report, as the desk keeper does.
 func (b *backend) reportCapabilities(report string) {
 	b.t.Helper()
@@ -352,24 +345,11 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params: params("slug", "contract-"+tok), tokens: []string{tok}}
 	},
 	"every-agent-surface-at-its-shipped-default": func(t testing.TB, b *backend, state string) seeded {
-		b.bootSurfaces()
-		return seeded{params: params("surface", "project.work")}
-	},
-	"an-agent-surface-with-a-saved-revision": func(t testing.TB, b *backend, state string) seeded {
-		b.bootSurfaces()
-		// The boot's revision goes, so the trail is the one save.
-		b.sql("delete from agent_surface_configuration_revision where surface_key = 'project.work'")
-		b.call(seederName, "PUT", "/agent-surfaces/project.work", map[string]any{
-			"harness": "CLAUDE", "model": "", "effort": "", "remoteControl": true, "permissionMode": "SKIP_PERMISSIONS",
-			"activityTracking": true, "systemPrompt": "", "initialPrompt": "",
-			"mcpServers": []any{map[string]any{"server": "qits"}}, "externalMcpServers": []any{},
-		})
 		return seeded{params: params("surface", "project.work")}
 	},
 	// The catalog state's entry takes no credential, so its credential deletes
 	// (qits-3436); the entry that names it is the next state's.
 	"an-external-mcp-server-in-the-catalog": func(t testing.TB, b *backend, state string) seeded {
-		b.bootSurfaces()
 		b.call(seederName, "PUT", "/agent-mcp-catalog/credentials/env.WEATHER_TOKEN", map[string]any{"value": "Bearer contract-placeholder"})
 		b.call(seederName, "PUT", "/agent-mcp-catalog/weather", map[string]any{
 			"displayName": "Weather", "url": "https://mcp.weather.example.test/sse", "headerName": "",
@@ -378,7 +358,6 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params: params("catalogKey", "weather", "credentialKey", "env.WEATHER_TOKEN")}
 	},
 	"an-mcp-credential-a-catalog-entry-names": func(t testing.TB, b *backend, state string) seeded {
-		b.bootSurfaces()
 		b.call(seederName, "PUT", "/agent-mcp-catalog/credentials/env.WEATHER_TOKEN", map[string]any{"value": "Bearer contract-placeholder"})
 		b.call(seederName, "PUT", "/agent-mcp-catalog/weather", map[string]any{
 			"displayName": "Weather", "url": "https://mcp.weather.example.test/sse", "headerName": "Authorization",
@@ -387,7 +366,6 @@ var stateSetups = map[string]stateSetup{
 		return seeded{params: params("catalogKey", "weather", "credentialKey", "env.WEATHER_TOKEN")}
 	},
 	"a-container-reported-its-harness-capabilities": func(t testing.TB, b *backend, state string) seeded {
-		b.bootSurfaces()
 		b.reportCapabilities(`{"reportedBy":"contract-daemon","imageVersion":"2026.101.0",` +
 			`"capabilities":[{"harness":"CLAUDE","harnessVersion":"2.1.0 (Claude Code)","models":["opus","sonnet","haiku"],` +
 			`"modelsEnumerated":false,"effortSupported":true,"effortLevels":["low","medium","high"],"authenticated":true,` +

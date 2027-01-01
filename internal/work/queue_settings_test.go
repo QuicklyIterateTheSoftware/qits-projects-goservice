@@ -246,20 +246,20 @@ func TestAnEndDuringAPass(t *testing.T) {
 	want(t, u.holderOf(q[0]), "worker-1")
 }
 
-// The texts that speak of the queue follow a change at once, and a pass repairs
-// what a change could not write, also with the queue off (qits-5423).
+// The texts that speak of the queue reflect work_queue_setting dynamically
+// without any boot pass or DB surface write (qits-5423, qits-6154).
 func TestTheTextsFollowTheQueue(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOff)
 	texts := agentconfig.Service{D: u.env.Deps}
-	texts.Boot(t.Context())
 	follows := func(on bool) {
 		t.Helper()
-		for _, r := range agentdefaults.QueueRollouts(on) {
-			c, err := texts.Surface(t.Context(), r.Surface)
+		for _, key := range []string{agentdefaults.ProjectDelivery, agentdefaults.GuideKey("desk")} {
+			c, err := texts.Surface(t.Context(), key)
 			if err != nil {
 				t.Fatal(err)
 			}
-			want(t, c.SystemPrompt == r.Current, true)
+			want(t, c.SystemPrompt == agentdefaults.ShippedForQueue(key, on).SystemPrompt, true)
+			want(t, c.Shipped, true)
 		}
 	}
 	follows(false)
@@ -268,10 +268,8 @@ func TestTheTextsFollowTheQueue(t *testing.T) {
 	u.sets(m{"mode": "OFF"})
 	follows(false)
 	u.exec(`insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 5, 1, 'x', 'x', now())`)
-	u.pass()
 	follows(true)
 	u.exec(`insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('OFF', 10, 5, 1, 'x', 'x', now())`)
-	u.pass()
 	follows(false)
 }
 

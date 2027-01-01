@@ -21,16 +21,6 @@ func (a API) GetAgentSurface(ctx context.Context, call apigen.GetAgentSurfaceCal
 	return app.Refusals[apigen.GetAgentSurfaceAnswer]{400: apigen.GetAgentSurface400}.Of(a.getAgentSurface(ctx, call))
 }
 
-// UpdateAgentSurface answers PUT /projects/api/agent-surfaces/{surface}.
-func (a API) UpdateAgentSurface(ctx context.Context, call apigen.UpdateAgentSurfaceCall) (apigen.UpdateAgentSurfaceAnswer, error) {
-	return app.Refusals[apigen.UpdateAgentSurfaceAnswer]{400: apigen.UpdateAgentSurface400, 403: apigen.UpdateAgentSurface403, 413: apigen.UpdateAgentSurface413}.Of(a.updateAgentSurface(ctx, call))
-}
-
-// ListAgentSurfaceRevisions answers GET /projects/api/agent-surfaces/{surface}/revisions.
-func (a API) ListAgentSurfaceRevisions(ctx context.Context, call apigen.ListAgentSurfaceRevisionsCall) (apigen.ListAgentSurfaceRevisionsAnswer, error) {
-	return app.Refusals[apigen.ListAgentSurfaceRevisionsAnswer]{400: apigen.ListAgentSurfaceRevisions400}.Of(a.listAgentSurfaceRevisions(ctx, call))
-}
-
 // ListAgentMcpCatalog answers GET /projects/api/agent-mcp-catalog.
 func (a API) ListAgentMcpCatalog(ctx context.Context, call apigen.ListAgentMcpCatalogCall) (apigen.ListAgentMcpCatalogAnswer, error) {
 	return app.Refusals[apigen.ListAgentMcpCatalogAnswer]{}.Of(a.listAgentMcpCatalog(ctx, call))

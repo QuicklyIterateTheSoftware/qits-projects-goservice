@@ -64,10 +64,10 @@ var entityDocs = entitydocs.Options{
 		// the image store
 		"image": entitydocs.Domain("addImage", "getImage", "getImageContent", "deleteImage"),
 		// agent configuration
-		"agent_surface_configuration":           entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration", "getAgentConfigurationDocument"),
-		"agent_surface_configuration_revision":  entitydocs.Domain("listAgentSurfaceRevisions"),
-		"agent_surface_mcp_attachment":          entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration", "getAgentConfigurationDocument"),
-		"agent_surface_external_mcp_attachment": entitydocs.Domain("listAgentSurfaces", "getAgentSurface", "updateAgentSurface", "getAgentConfiguration", "getAgentConfigurationDocument"),
+		"agent_surface_configuration":           entitydocs.Technical("Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety"),
+		"agent_surface_configuration_revision":  entitydocs.Technical("Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety"),
+		"agent_surface_mcp_attachment":          entitydocs.Technical("Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety"),
+		"agent_surface_external_mcp_attachment": entitydocs.Technical("Retired runtime agent surface overrides (qits-6154); table retained for existing data and rollback safety"),
 		"agent_mcp_catalog_entry":               entitydocs.Domain("listAgentMcpCatalog", "getAgentMcpCatalogEntry", "saveAgentMcpCatalogEntry", "getAgentConfiguration", "getAgentConfigurationDocument"),
 		"agent_mcp_credential":                  entitydocs.Domain("listAgentMcpCredentials", "setAgentMcpCredential"),
 		"agent_harness_capability":              entitydocs.Domain("getAgentCapabilities"),

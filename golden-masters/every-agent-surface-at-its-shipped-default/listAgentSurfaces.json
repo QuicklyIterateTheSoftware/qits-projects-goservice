@@ -22,7 +22,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "epic.chat",
@@ -46,7 +46,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "epic.agent",
@@ -70,7 +70,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "workspace.chat",
@@ -94,7 +94,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "workspace.agent",
@@ -118,7 +118,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "epic.autonomous",
@@ -142,7 +142,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "ticket.dispatch",
@@ -166,7 +166,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "project.delivery",
@@ -190,7 +190,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "project.ui-builder",
@@ -214,7 +214,7 @@
       ],
       "externalMcpServers": [],
       "disabledPlugins": [],
-      "shipped": false
+      "shipped": true
     },
     {
       "surface": "project.agent",
@@ -239,9 +239,10 @@
       "externalMcpServers": [],
       "disabledPlugins": [
         "gopls-lsp@claude-plugins-official",
+        "jdtls-lsp@claude-plugins-official",
         "typescript-lsp@claude-plugins-official"
       ],
-      "shipped": false
+      "shipped": true
     }
   ],
   "builtInServers": [

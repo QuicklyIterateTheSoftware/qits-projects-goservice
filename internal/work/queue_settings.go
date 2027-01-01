@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
-	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
@@ -181,10 +180,6 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 			WorkersPerWorkspace: int32(to.perWorkspace), ChangedBy: c.Name(), ChangedByName: displayName(c), ChangedAt: s.D.Clock(), Harnesses: to.harnesses,
 			MaxWorkerWorkspaces: int32(to.maxWorkerWorkspaces)})
 	})
-	if err == nil {
-		// The texts that speak of the queue; it is set also when the caller has gone.
-		agentconfig.Service{D: s.D}.FollowQueue(context.WithoutCancel(ctx))
-	}
 	return err
 }
 

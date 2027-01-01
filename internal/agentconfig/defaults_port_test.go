@@ -10,11 +10,10 @@ import (
 
 // Java AgentSurfaceDefaultsTest.theTwoRetiredDesksAreGoneEntirelyAndFallThroughToTheNeutralDefault
 // and anUnknownSurfaceReadsAsAShippedDefaultRatherThanNothing, at the door:
-// the desks project.work replaced are neither listed nor seeded, and a read
-// of one answers the neutral default with no servers.
+// the desks project.work replaced are not listed, and a read of one answers
+// the neutral default with no servers.
 func TestTheRetiredDesksReadAsTheNeutralDefault(t *testing.T) {
 	f := setup(t)
-	f.s.Boot(bg)
 	_, out := f.call("GET", "/agent-surfaces", f.admin, nil)
 	var listed []string
 	for _, s := range surfaces(t, out) {
@@ -30,7 +29,7 @@ func TestTheRetiredDesksReadAsTheNeutralDefault(t *testing.T) {
 			t.Fatal(retired, code, s)
 		}
 	}
-	if !slices.Equal(listed[:len(agentdefaults.Surfaces())], agentdefaults.Surfaces()) {
+	if !slices.Equal(listed, agentdefaults.Surfaces()) {
 		t.Fatal(listed)
 	}
 }
@@ -49,25 +48,5 @@ func TestAReportKeepsTheEffortLevelsOfAHarnessThatHasThem(t *testing.T) {
 	c := harnessOf(out, 0)
 	if c["shipped"] != false || strings.Join(asStrings(c["effortLevels"]), ",") != "low,null,max" || c["effortSupported"] != true {
 		t.Fatal(c)
-	}
-}
-
-// A prompt rolled forward at boot keeps the tool list each attachment holds:
-// only the prompt moves.
-func TestARolledForwardPromptKeepsTheTools(t *testing.T) {
-	f := setup(t)
-	if code, _ := f.call("PUT", "/agent-surfaces/epic.chat", f.admin, work("old")); code != 200 {
-		t.Fatal(code)
-	}
-	f.sql("update agent_surface_mcp_attachment set allowed_tools = $1 where surface_key = 'epic.chat'", "a\nb")
-	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "epic.chat", "old", "new"); !wrote || err != nil {
-		t.Fatal(wrote, err)
-	}
-	c, err := f.s.Surface(bg, "epic.chat")
-	if err != nil || c.SystemPrompt != "new" || !slices.Equal(c.McpServers[0].AllowedTools, []string{"a", "b"}) {
-		t.Fatal(c, err)
-	}
-	if wrote, err := f.s.ReplaceSystemPromptIfUnedited(bg, "epic.chat", "old", "newer"); wrote || err != nil {
-		t.Fatal("an edited prompt is kept", wrote, err)
 	}
 }

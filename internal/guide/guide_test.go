@@ -53,32 +53,20 @@ func TestRender(t *testing.T) {
 			t.Errorf("%s: brief %v", v.Name, brief)
 		}
 	}
-	// The brief is the holder's live prompt, the parts are the stored guide rows.
-	desk := agentdefaults.Shipped(agentdefaults.ProjectDelivery)
-	desk.SystemPrompt = "  Deliver.  "
-	if _, err := s.Save(bg, agentdefaults.ProjectDelivery, desk, nil); err != nil {
+	// The desk guide and its brief render dynamically from work_queue_setting (qits-6154).
+	deskOff := render(guide.Variants[1], "")
+	if !strings.Contains(deskOff, "9. The backlog. The queue is off") ||
+		!strings.Contains(deskOff, "Nobody tells you of a worker or another agent that went quiet") {
+		t.Fatalf("expected queue-off desk guide, got:\n%s", deskOff)
+	}
+	if _, err := env.Deps.DB.Exec(bg, `insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at) values ('ON', 10, 5, 1, 'x', 'x', now())`); err != nil {
 		t.Fatal(err)
 	}
-	flow := agentdefaults.Shipped(agentdefaults.FlowKey)
-	flow.SystemPrompt = " "
-	if _, err := s.Save(bg, agentdefaults.FlowKey, flow, nil); err != nil {
-		t.Fatal(err)
-	}
-	part := agentdefaults.Shipped(agentdefaults.GuideKey("desk"))
-	part.SystemPrompt = "# Desk"
-	if _, err := s.Save(bg, agentdefaults.GuideKey("desk"), part, nil); err != nil {
-		t.Fatal(err)
-	}
-	if md := render(guide.Variants[1], ""); md != "# Desk\n\n## Your brief\n\nDeliver.\n" {
-		t.Fatalf("%q", md)
-	}
-	// A blank system prompt falls back to the initial prompt; both blank is no brief.
-	desk.SystemPrompt, desk.InitialPrompt = "", ""
-	if _, err := s.Save(bg, agentdefaults.ProjectDelivery, desk, nil); err != nil {
-		t.Fatal(err)
-	}
-	if md := render(guide.Variants[1], ""); md != "# Desk\n" {
-		t.Fatalf("%q", md)
+	deskOn := render(guide.Variants[1], "")
+	if !strings.Contains(deskOn, "9. The queue.") ||
+		!strings.Contains(deskOn, "You are told of a worker that does not start or seems silent") ||
+		guide.Hash(deskOn) == guide.Hash(deskOff) {
+		t.Fatalf("expected queue-on desk guide to differ dynamically from queue-off")
 	}
 }
 

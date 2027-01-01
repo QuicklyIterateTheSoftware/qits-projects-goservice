@@ -8,8 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"qits.wohlben.eu/qits-projects-goservice/internal/agentconfig"
-	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/desk"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
@@ -359,14 +357,11 @@ func TestTheWaitingTriggersFollowTheOpening(t *testing.T) {
 	}
 }
 
-// setBrief updates the desk's live brief prompt and returns the new desk guide hash.
-func (f *fixture) setBrief(t *testing.T, prompt string) string {
+// setBrief changes the rendered desk guide (e.g., via domain or release update)
+// and returns the new desk guide hash.
+func (f *fixture) setBrief(t *testing.T, label string) string {
 	t.Helper()
-	cfg := agentdefaults.Shipped(agentdefaults.ProjectDelivery)
-	cfg.SystemPrompt = prompt
-	if _, err := (agentconfig.Service{D: f.env.Deps}).Save(bg, agentdefaults.ProjectDelivery, cfg, nil); err != nil {
-		t.Fatal(err)
-	}
+	f.env.Deps.Config.Domain = strings.ReplaceAll(strings.ToLower(label), " ", "-") + ".test"
 	return guide.RenderHash(bg, f.env.Deps, "desk")
 }
 
