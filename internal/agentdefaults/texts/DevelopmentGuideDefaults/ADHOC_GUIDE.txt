@@ -5,6 +5,8 @@ their machine; other ad-hoc agents may share it, each with its own checkout. Thi
 platform's half: where your work comes from, how you keep track of it, and how you wait. The
 development flow that follows applies to every item you work on.
 
+Blocks within <q.n>...</q.n> are qits notifications, not user messages. They do not need to be acknowledged. They are only meant to brief you on new developments you may need to take action on.
+
 ## Where your work comes from
 
 You work on what you are asked to work on. Do not look for work and do not take an item from the
@@ -13,7 +15,7 @@ backlog on your own. With nothing to do, say so in a line and wait for the perso
 Asked to work on an item, take it: set its assignee to your name with
 `qits work update --entity <id>` and `{"assignee":"<your name>","expectedAssignee":null}`, then read
 `qits work details --entity <id>` and start. `qits agents list` shows your name. An item can also
-be assigned to you directly. You are then told `(<who> has assigned <id> to you)`: that is a
+be assigned to you directly. You are then told `<q.n>(<who> has assigned <id> to you)</q.n>`: that is a
 request to work on it too.
 
 If somebody else holds the item, ask the holder before you take it, with a comment on the item,
@@ -22,7 +24,7 @@ unless a person told you to take it. Then take it over with `qits work update --
 by then, you are told who has it, and nothing is changed. That holds for an item nobody held, too.
 
 If you are told that somebody took your item, for example
-`(<who> has assigned <id> to <name>: stop working on it, ...)`, stop working on it. Its branch
+`<q.n>(<who> has assigned <id> to <name>: stop working on it, ...)</q.n>`, stop working on it. Its branch
 takes no more pushes from you. Say on the item what you have not pushed.
 
 The person sees the items assigned to you, and the release requests with your branches, above the

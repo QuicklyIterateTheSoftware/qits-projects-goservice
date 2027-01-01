@@ -15,7 +15,7 @@
       "nudgedAt": null,
       "confirmedAt": null,
       "issue": null,
-      "message": "Desk trigger 00000000-0000-4000-8000-000000000002 · guide 0000000000000000\n- Moved to VERIFIED: contract-00000001-1580 (Desk triggers read door)\n- Needs your approval: contract-service-rr-7 (Release qits-1580; waits on manual-review: a person approves), fold 5eed5eed",
+      "message": "<q.n>\nDesk trigger 00000000-0000-4000-8000-000000000002 · guide 0000000000000000\n- Moved to VERIFIED: contract-00000001-1580 (Desk triggers read door)\n- Needs your approval: contract-service-rr-7 (Release qits-1580; waits on manual-review: a person approves), fold 5eed5eed\n</q.n>",
       "events": [
         {
           "source": "work-verified",

@@ -22,6 +22,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/deployments"
 	"qits.wohlben.eu/qits-projects-goservice/internal/events"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
+	"qits.wohlben.eu/qits-projects-goservice/internal/notify"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -129,7 +130,7 @@ func (s *Service) openingOf(ctx context.Context, id string) (msg string, ok bool
 	if err != nil {
 		return "", false, err
 	}
-	return s.opening(ctx, p, head(w.ID, s.deskHash(ctx))), true, nil
+	return notify.WrapNotification(s.opening(ctx, p, head(w.ID, s.deskHash(ctx)))), true, nil
 }
 
 // Opening is the opening message as it would be now. Nothing is sent and

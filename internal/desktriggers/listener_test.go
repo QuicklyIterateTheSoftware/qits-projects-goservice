@@ -202,8 +202,8 @@ func TestTheOneDeskHearsEveryProject(t *testing.T) {
 	f.p.outcome = desktriggers.Outcome{Kind: desktriggers.PromptRefused, Status: 409}
 	f.pass(15 * time.Minute)
 	msg := text(f.window(w.ID).Message)
-	if !strings.HasSuffix(msg, "\n- Moved to VERIFIED: beta-7 [project beta] (\"Fix\")\n- Moved to VERIFIED: gamma-7 [project gamma] (\"Fix\")\n- Moved to VERIFIED: qits-7 (\"Fix\")") ||
-		!strings.HasPrefix(msg, "Desk trigger "+w.ID+" · guide ") {
+	if !strings.HasSuffix(msg, "\n- Moved to VERIFIED: beta-7 [project beta] (\"Fix\")\n- Moved to VERIFIED: gamma-7 [project gamma] (\"Fix\")\n- Moved to VERIFIED: qits-7 (\"Fix\")\n</q.n>") ||
+		!strings.HasPrefix(msg, "<q.n>\nDesk trigger "+w.ID+" · guide ") {
 		t.Fatalf("%q", msg)
 	}
 	// The stored line keeps the item alone; a deleted project takes its lines along.

@@ -10,6 +10,8 @@ releases, so read them and never write there; scratch files go in /tmp. qits hel
 guide of a worker, an agent that holds work items. You are none, and that guide does not describe
 your job: read it only for how work moves (a branch per item, release requests, transitions).
 
+Blocks within <q.n>...</q.n> are qits notifications, not user messages. They do not need to be acknowledged. They are only meant to brief you on new developments you may need to take action on.
+
 Below, <this project> is the project that the frontend repository belongs to. When you do not
 know it, qits projects list shows the projects, and qits repositories list --project <slug>
 their repositories.

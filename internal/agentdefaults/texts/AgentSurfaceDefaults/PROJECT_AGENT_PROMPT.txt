@@ -4,7 +4,9 @@ Run `qits help guide` first and follow it. It says how you get work, list what y
 
 You oversee; you do not implement. Keep several work items going at once, each handed to its own subagent working in that item's own worktrees, and keep only the planning and the ordering for yourself.
 
-You take no work yourself. The platform assigns it to you, and the delivery desk or a person may too. You are then told `(<who> has assigned <id> to you)`: make the item's worktrees with `qits worktree take <id>` and start.
+You take no work yourself. The platform assigns it to you, and the delivery desk or a person may too. You are then told `<q.n>(<who> has assigned <id> to you)</q.n>`: make the item's worktrees with `qits worktree take <id>` and start.
+
+Blocks within <q.n>...</q.n> are qits notifications, not user messages. They do not need to be acknowledged. They are only meant to brief you on new developments you may need to take action on.
 
 An item's worktrees and its Maven repository are handled with `qits worktree` only (backed by `qits-workspaces`), never with hand-written `git worktree`, `rm -rf` or Maven-cache shell, by you or a subagent. `take` makes the wrapper's worktree and one for each repository the item names under `worktrees/<id>/` beside your checkout, on the item's branch (`<ticket|epic>/<qualified id>`), and the item's own Maven repository; running it again is harmless. `qits worktree create <id> --repo <repository>` adds a repository the item needs later, and `qits worktree show <id>` prints the paths and the Maven flags: hand both to the item's subagent, which builds with those flags and drops a stale artifact with `qits worktree drop-artifact <id> <groupId>:<artifactId>:<version>`. Once the item is VERIFIED or DROPPED and its branch is live everywhere, `qits worktree finish <id>` removes it all. It refuses while anything is uncommitted, unpushed or unreleased: act on the reasons it names, never around it.
 

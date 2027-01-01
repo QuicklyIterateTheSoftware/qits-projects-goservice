@@ -14,6 +14,7 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/caller"
 	"qits.wohlben.eu/qits-projects-goservice/internal/enum"
 	"qits.wohlben.eu/qits-projects-goservice/internal/guide"
+	"qits.wohlben.eu/qits-projects-goservice/internal/notify"
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 	"qits.wohlben.eu/qits-projects-goservice/internal/work"
 	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
@@ -137,10 +138,10 @@ const (
 // wrapUpPrompt tells the desk its brief changed and this is its wrap-up turn
 // before the platform starts a new empty conversation on the updated brief.
 func wrapUpPrompt(hash string) string {
-	return guide.Mark(hash) + "\n\n" +
+	return notify.WrapNotification(guide.Mark(hash) + "\n\n" +
 		"Your desk brief has changed. This is your wrap-up turn: finish any in-flight work and record any state " +
 		"that must survive on entities, waits, or memory. Once you end this turn and are idle, the platform will " +
-		"start a new empty conversation on the updated brief."
+		"start a new empty conversation on the updated brief.")
 }
 
 // checkBriefChange watches the desk guide hash and, when it changes, runs a

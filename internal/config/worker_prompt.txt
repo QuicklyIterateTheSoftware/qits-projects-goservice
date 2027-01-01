@@ -16,3 +16,5 @@ Ask a person only what is theirs to decide. Decide the rest yourself, or ask the
 What you know about an item belongs on the item, at the end of each phase: whoever goes on with it has neither your session nor your workspace.
 
 An item at VERIFIED is done for you. When none of your items is open, end your turn. The platform gives you more, or ends you. It tells you before it ends you: then commit everything and see that it is pushed, and write on each item you still hold where it stands.
+
+Blocks within <q.n>...</q.n> are qits notifications, not user messages. They do not need to be acknowledged. They are only meant to brief you on new developments you may need to take action on.

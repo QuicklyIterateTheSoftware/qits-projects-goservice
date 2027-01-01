@@ -73,7 +73,7 @@ func TestComments(t *testing.T) {
 		p["projectId"] != "alpha" || p["qualifiedId"] != tq || strings.Join(strs(p["mentions"]), ",") != "desk,dana.w" {
 		t.Fatalf("event: %v", p)
 	}
-	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0].WorkID != tid || turns[0].Text != "(dev just commented on "+tq+")" {
+	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0].WorkID != tid || turns[0].Text != "<q.n>(dev just commented on "+tq+")</q.n>" {
 		t.Fatalf("turns: %v", turns)
 	}
 
@@ -89,7 +89,7 @@ func TestComments(t *testing.T) {
 	// On another root, the agent is named by its item; the root is the epic.
 	f.must(200, "POST", "/work/"+str(feat, "qualifiedId")+"/comments", agent, map[string]any{"body": "Seen."})
 	if turns := ws.WaitTurns(2); len(turns) != 2 || turns[1].WorkID != f.idOf(ep) ||
-		turns[1].Text != "("+tq+"'s agent just commented on "+str(feat, "qualifiedId")+")" {
+		turns[1].Text != "<q.n>("+tq+"'s agent just commented on "+str(feat, "qualifiedId")+")</q.n>" {
 		t.Fatalf("turns: %v", turns)
 	}
 	// An agent whose item is not known tells nobody.
@@ -402,7 +402,7 @@ func TestIssueReasonIsAComment(t *testing.T) {
 	if c["author"] != agentA || c["authorAgentOf"] != str(tk, "qualifiedId") {
 		t.Fatalf("reason: %v", c)
 	}
-	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0].WorkID != f.idOf(issue) || turns[0].Text != "("+str(tk, "qualifiedId")+"'s agent just commented on "+iq+")" {
+	if turns := ws.WaitTurns(1); len(turns) != 1 || turns[0].WorkID != f.idOf(issue) || turns[0].Text != "<q.n>("+str(tk, "qualifiedId")+"'s agent just commented on "+iq+")</q.n>" {
 		t.Fatalf("turns: %v", turns)
 	}
 }

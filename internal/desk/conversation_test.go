@@ -413,8 +413,9 @@ func TestBriefChangeIdleWrapUpThenReset(t *testing.T) {
 
 	// Phase 1: sends 1 wrap-up prompt, does NOT set EndSession yet.
 	f.svc.Pass(bg)
-	if len(l.told["id-desk"]) != 1 || !strings.Contains(l.told["id-desk"][0], "guide "+newHash) {
-		t.Fatalf("expected 1 wrap-up prompt with guide hash %s, got %v", newHash, l.told["id-desk"])
+	if len(l.told["id-desk"]) != 1 || !strings.HasPrefix(l.told["id-desk"][0], "<q.n>\n") ||
+		!strings.HasSuffix(l.told["id-desk"][0], "\n</q.n>") || !strings.Contains(l.told["id-desk"][0], "guide "+newHash) {
+		t.Fatalf("expected 1 wrapped wrap-up prompt with guide hash %s, got %v", newHash, l.told["id-desk"])
 	}
 	if l.stated() != nil {
 		t.Fatalf("EndSession must not be set on Phase 1 pass: %+v", l.stated())

@@ -495,7 +495,8 @@ func TestAnOpeningIsOwedOnce(t *testing.T) {
 	if w.State != "DELIVERED" || len(f.p.prompts) != 1 || *w.Message != f.p.prompts[0] {
 		t.Fatal(w.State, f.p.prompts)
 	}
-	if !strings.HasPrefix(f.p.prompts[0], "Desk trigger "+w.ID+" · guide "+guide.RenderHash(bg, f.env.Deps, "desk")+"\n"+openingIntro+"\n\nHeld deployments: none.") {
+	if !strings.HasPrefix(f.p.prompts[0], "<q.n>\nDesk trigger "+w.ID+" · guide "+guide.RenderHash(bg, f.env.Deps, "desk")+"\n"+openingIntro+"\n\nHeld deployments: none.") ||
+		!strings.HasSuffix(f.p.prompts[0], "\n</q.n>") {
 		t.Fatal(f.p.prompts[0])
 	}
 	if f.owe("p1", "s-1") || len(f.windows("p1")) != 1 {
