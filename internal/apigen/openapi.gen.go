@@ -756,13 +756,16 @@ type EntityBlock struct {
 	QualifiedID *string   `json:"qualifiedId"`
 	Archetype   Archetype `json:"archetype"`
 	Status      string    `json:"status"`
-	// The effective block: an explicit block, or the agent session waiting for a person past the
-	// debounce
+	// The effective block: an explicit block, the agent session waiting for a person past the
+	// debounce, or unmet needs on a non-closed item
 	Blocked bool `json:"blocked"`
-	// EXPLICIT, AGENT_WAITING or BOTH; absent while not blocked
-	BlockSource string `json:"blockSource,omitempty"`
-	// The explicit block's stated reason, else the agent-waiting sentence; absent while not
+	// Primary block source: EXPLICIT, AGENT_WAITING, BOTH or UNMET_NEEDS; absent while not
 	// blocked
+	BlockSource string `json:"blockSource,omitempty"`
+	// All active block sources (EXPLICIT, AGENT_WAITING, UNMET_NEEDS); absent while not blocked
+	BlockSources []string `json:"blockSources,omitempty"`
+	// The explicit block's stated reason, else the agent-waiting sentence, else the unmet needs
+	// summary; absent while not blocked
 	BlockReason string `json:"blockReason,omitempty"`
 	// Who set the explicit block; absent otherwise
 	BlockedBy string `json:"blockedBy,omitempty"`
@@ -922,6 +925,7 @@ type EntitySummary struct {
 	ChangedBy      *string         `json:"changedBy"`
 	Blocked        *bool           `json:"blocked,omitempty"`
 	BlockSource    string          `json:"blockSource,omitempty"`
+	BlockSources   []string        `json:"blockSources,omitempty"`
 	BlockReason    string          `json:"blockReason,omitempty"`
 	BlockedBy      string          `json:"blockedBy,omitempty"`
 	WaitingOn      string          `json:"waitingOn,omitempty"`
@@ -971,6 +975,7 @@ type OrphanedWork struct {
 	ChangedBy      *string         `json:"changedBy"`
 	Blocked        *bool           `json:"blocked,omitempty"`
 	BlockSource    string          `json:"blockSource,omitempty"`
+	BlockSources   []string        `json:"blockSources,omitempty"`
 	BlockReason    string          `json:"blockReason,omitempty"`
 	BlockedBy      string          `json:"blockedBy,omitempty"`
 	WaitingOn      string          `json:"waitingOn,omitempty"`
@@ -2394,6 +2399,7 @@ type TransitionedEntity struct {
 	Blocked            *bool           `json:"blocked,omitempty"`
 	AcceptanceCriteria json.RawMessage `json:"acceptanceCriteria,omitempty"`
 	BlockSource        string          `json:"blockSource,omitempty"`
+	BlockSources       []string        `json:"blockSources,omitempty"`
 	BlockReason        string          `json:"blockReason,omitempty"`
 	BlockedBy          string          `json:"blockedBy,omitempty"`
 	WaitingOn          string          `json:"waitingOn,omitempty"`

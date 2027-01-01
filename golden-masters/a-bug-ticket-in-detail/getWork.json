@@ -60,6 +60,9 @@
     "It does what it says."
   ],
   "blockSource": "EXPLICIT",
+  "blockSources": [
+    "EXPLICIT"
+  ],
   "blockReason": "Waiting for finance to confirm the expected totals of the affected invoices.",
   "blockedBy": "qits-agent",
   "tags": [],

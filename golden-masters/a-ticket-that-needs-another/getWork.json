@@ -27,10 +27,15 @@
   "createdAt": "2026-01-01T00:00:00Z",
   "updatedAt": "2026-01-01T00:00:00Z",
   "changedBy": null,
-  "blocked": false,
+  "blocked": true,
   "acceptanceCriteria": [
     "It does what it says."
   ],
+  "blockSource": "UNMET_NEEDS",
+  "blockSources": [
+    "UNMET_NEEDS"
+  ],
+  "blockReason": "Waiting on unmet needs: contract-00000001-1 at VERIFIED (now REFINED)",
   "tags": [],
   "needs": [
     {

@@ -5,6 +5,9 @@
     "status": "IMPLEMENTING",
     "blocked": true,
     "blockSource": "EXPLICIT",
+    "blockSources": [
+      "EXPLICIT"
+    ],
     "blockReason": "Waiting for the design of the hover card.",
     "blockedBy": "dana.weber"
   }

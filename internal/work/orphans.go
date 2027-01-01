@@ -189,7 +189,7 @@ func orphanOf(s Summary) Orphan {
 		SupersededByQualifiedID: s.SupersededByQualifiedID, ParentQualifiedID: s.ParentQualifiedID,
 		Outcome: s.Outcome, RepositoryID: s.RepositoryID, RepositoryName: s.RepositoryName, ImplementedAt: s.ImplementedAt,
 		ImplementingAt: s.ImplementingAt, Position: s.Position, Priority: s.Priority, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
-		ChangedBy: s.ChangedBy, Blocked: s.Blocked, BlockSource: s.BlockSource, BlockReason: s.BlockReason, BlockedBy: s.BlockedBy, WaitingOn: s.WaitingOn,
+		ChangedBy: s.ChangedBy, Blocked: s.Blocked, BlockSource: s.BlockSource, BlockSources: s.BlockSources, BlockReason: s.BlockReason, BlockedBy: s.BlockedBy, WaitingOn: s.WaitingOn,
 		Tags: s.Tags, Needs: s.Needs, UnmetNeeds: s.UnmetNeeds,
 		HolderGoneSince: nil}
 }
