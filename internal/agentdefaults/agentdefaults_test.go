@@ -188,9 +188,12 @@ func TestGuide(t *testing.T) {
 
 func TestRollouts(t *testing.T) {
 	briefs := BriefRollouts()
-	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 7 ||
+	if len(briefs) != 8 || briefs[0].Surface != EpicChat || briefs[0].Previous[0] != "" || briefs[6].Surface != ProjectUIBuilder || len(briefs[6].Previous) != 8 ||
 		briefs[7].Surface != ProjectAgent || len(briefs[7].Previous) != 4 {
 		t.Fatal(briefs)
+	}
+	if briefs[6].Previous[len(briefs[6].Previous)-1] != surfaceText("QITS_6096_UI_BUILDER_PROMPT") {
+		t.Fatal("the UI builder brief qits-6096 replaced does not roll forward")
 	}
 	desk := DeliveryDeskRollout()
 	if desk.Surface != ProjectDelivery || len(desk.Previous) != 56 || desk.Current != deliveryDesk {
@@ -383,5 +386,29 @@ func TestTheDispatchIsGoneFromTheTexts(t *testing.T) {
 	}
 	if text := Shipped(ProjectUIBuilder).SystemPrompt; !strings.Contains(text, "guide of a worker, an agent that holds work items. You are none") {
 		t.Error("the UI builder is not told that the guide it gets is not about its job")
+	}
+}
+
+// qits-6096: UI Builder pitches through the unified element-picker and F7 workflow, not qits pitches.
+func TestUIBuilderPromptUsesUnifiedPitchWorkflow(t *testing.T) {
+	text := Shipped(ProjectUIBuilder).SystemPrompt
+	for _, has := range []string{
+		"qits agents images list",
+		"qits agents images pitch --image <imageId-or-path> --html /tmp/pitch.html --note",
+		"agents_images_list",
+		"agents_images_pitch",
+		"F7",
+		"qits ui-builder routes",
+		"qits ui-builder freeze",
+		"qits ui-builder golden-masters",
+		"qits ui-builder entities",
+		"<opened-context>",
+	} {
+		if !strings.Contains(text, has) {
+			t.Errorf("UI builder prompt does not say %q", has)
+		}
+	}
+	if strings.Contains(text, "qits pitches") {
+		t.Error("UI builder prompt still references legacy qits pitches")
 	}
 }

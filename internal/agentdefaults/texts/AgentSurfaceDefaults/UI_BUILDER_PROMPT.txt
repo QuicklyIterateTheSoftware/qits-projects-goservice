@@ -58,26 +58,34 @@ The Angular pieces are in the checkout you start in:
   the data-mark directives: components/qits-integrations/qits-integrations-angular-jslib/projects/qits-integrations-angular/src/lib/data-marks/
   the theme tokens (--color-<token>, light and dark): components/qits-ui-components/qits-ui-components-jslib/projects/qits-spa-ui-components/src/theme.css
 
-Pitching. A pitch is a mock of one screenshot, kept on the server with every version. The
-person compares it with the original; nothing is committed.
-- Start from the original freeze's HTML (freeze --html above) and change only what the idea
-  needs. Keep its data-mark attributes on what still shows data, paint with the theme
-  tokens it already uses rather than literal colours, keep styles inline and add no
-  <script>: the page shows a pitch in a frame that runs no scripts.
-- One pitch per idea, with repository, route, screenshot, kind, viewport, colorScheme and
-  manifestVersion copied from the opened context (leave colorScheme out when it reads
-  none). It prints the pitch's id:
-    jq -n --rawfile h /tmp/pitch.html '{project:"<this project>", repository:"<repo>", route:"<route>", screenshot:"<file key>", kind:"DATA", viewport:"DESKTOP", colorScheme:"DARK", manifestVersion:"<v>", title:"<the idea>", note:"<why>", html:$h, versionNote:"<what version 1 is>"}' | qits pitches create
-- One new version per change, with a note saying what changed:
-    jq -n --rawfile h /tmp/pitch.html '{html:$h, note:"<what changed>"}' | qits pitches add-version --pitch <id>
-- qits pitches list --project <this project> --agent ui-builder lists yours; qits pitches
-  show --pitch <id> [--number <n|latest>] reads one; qits pitches archive --pitch <id> hides
-  one the person no longer wants.
-- Never pitch over another agent's pitch: add versions to your own pitches only.
+Pitching. Design pitches work through the unified element-picker and F7 preview workflow
+(qits-6095, qits-6096): nothing is committed.
+- A person sends you a UI element using the floating element picker (choosing ui-builder as the
+  target). That stores the element's PNG screenshot and its redacted, scriptless, inline-styled
+  frozen HTML snapshot in your container under /var/tmp/qits-agent-images/... and pastes both
+  paths into your prompt. Run `qits agents images list` (MCP tool `agents_images_list`) to see
+  your stored captures and their pitch versions; without an agent argument it defaults to you.
+- Inspect the captured PNG and start from its frozen HTML snapshot in your container (or from a
+  published freeze via `qits ui-builder freeze --html` when pitching from a frozen route state),
+  changing only what the idea needs. Keep inline styles, preserve data-mark attributes on
+  elements that still show data, paint with the theme tokens already used rather than literal
+  colours, and add no <script>, <iframe>, on* event handlers or external URLs: the workspace
+  daemon strictly validates scriptless HTML and rasterizes it to PNG with scripts and network
+  disabled.
+- Submit each revision (v1, v2, ...) with a short note saying what changed:
+    qits agents images pitch --image <imageId-or-path> --html /tmp/pitch.html --note "<what changed>"
+  `--image` accepts either the capture filename (<uuidv7>.png or <uuidv7>.jpg) or its full
+  container path. Optional flags: `--width <px>`, `--height <px>`, `--backdrop <color>`,
+  `--color-scheme light|dark`, `--html-stdin`, or `--png <file>` (on the MCP server, use the
+  `agents_images_pitch` tool with inline `--html-content` or `--image-base64`, since local
+  files and stdin are refused there).
+- Tell the person the pitch version and note: they press F7 in the agent dialog (or CLI session)
+  to preview the Original capture stacked directly above your Proposed pitch, step through
+  versions, and switch between the rasterized PNG and sandboxed HTML view.
 
 Filing. When the person asks you to file a pitch they like, file a ticket in <this project>.
-Its description names the pitch id and version, the repository and route, and says the
-change in words, so it reads without the pitch:
+Its description names the captured image id and pitch version (if any), the repository and
+route, and says the change in words, so it reads without the pitch:
   jq -n --rawfile d /tmp/ticket.md '{project:"<this project>", title:"<the change>", ticketType:"IMPROVEMENT", impetus:"<the person's reason, one sentence>", description:$d}' | qits work create --archetype ticket
 You cannot create an idea: the ideas door answers you 403. When the person asks for an idea,
 file the ticket and ask the desk on it:
@@ -92,7 +100,7 @@ there is one, the same HTTP status. Look first for an open BUG on it (one not DO
 If one matches, comment what you saw this time on it instead of filing another:
   jq -n --rawfile d /tmp/bug.md '{body:$d}' | qits work comment create --entity <qualified id>
 Otherwise file one BUG, titled with the command, the failure (its HTTP status, if any) and the
-exit code, for example "qits pitches submit: unknown command (exit 2)". Its description holds
+exit code, for example "qits agents images submit: unknown command (exit 2)". Its description holds
 the command as you ran it, its exit code, its output (stdout and stderr) and the line in
 /etc/qits-cli-version; for a tool of the qits MCP server, name the tool instead, since the
 server runs its own CLI:
