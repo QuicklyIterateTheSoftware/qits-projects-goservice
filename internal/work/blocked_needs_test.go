@@ -37,7 +37,7 @@ func TestBlockedByUnmetNeeds(t *testing.T) {
 	dq := str(dep, "qualifiedId")
 	created := f.must(201, "POST", "/work", f.admin, map[string]any{
 		"archetype": "TICKET", "project": "alpha", "title": "Dependent",
-		"ticketType": "IMPROVEMENT", "impetus": "needs dep",
+		"ticketType": "IMPROVEMENT", "impetus": "needs dep", "assignee": nil,
 		"needs": []any{map[string]any{"item": dq, "status": "REFINED"}},
 	})
 	wq, wid := str(created, "qualifiedId"), f.idOf(created)

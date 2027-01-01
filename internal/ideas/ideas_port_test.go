@@ -232,7 +232,7 @@ func TestTheWholeStateDoorKeepsAndReDerivesTheIdea(t *testing.T) {
 
 	other := f.idea("Reshaped")
 	inspired := f.workID(f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "title": "Inspired", "project": "alpha",
-		"inspiredBy": other}))
+		"assignee": nil, "inspiredBy": other}))
 	if f.status(other) != "QUEUED" {
 		t.Fatal(f.status(other))
 	}

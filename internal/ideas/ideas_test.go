@@ -491,7 +491,7 @@ func TestInspiredWork(t *testing.T) {
 	if epic["inspiredByQualifiedId"] != "alpha-i-1" {
 		t.Fatalf("%v", epic)
 	}
-	if got := f.env.Bus.Names(); fmt.Sprint(got) != "[IdeaUpdated EntityCreated]" {
+	if got := f.env.Bus.Names(); fmt.Sprint(got) != "[IdeaUpdated EntityAssigned EntityCreated]" {
 		t.Fatal(got)
 	}
 	status := func() string { return f.must(200, "GET", "/ideas/"+idea, f.agent, nil)["status"].(string) }
