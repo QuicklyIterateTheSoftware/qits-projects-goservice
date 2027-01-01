@@ -2848,6 +2848,8 @@ func (e *WorkQueueMode) UnmarshalText(text []byte) (err error) {
 type WorkQueueSettings struct {
 	// How many workers may share one workspace (qits-5553).
 	WorkersPerWorkspace int32 `json:"workersPerWorkspace"`
+	// Maximum number of parallel active worker workspaces (qits-6150).
+	MaxWorkerWorkspaces int32 `json:"maxWorkerWorkspaces"`
 	// The harnesses of new workers, used in turn in this order (qits-5618): the next one is the
 	// one after that of the worker that was created last.
 	Harnesses []AgentHarness `json:"harnesses"`
@@ -2874,6 +2876,8 @@ type WorkQueueChange struct {
 	NewWorkerAt *int32 `json:"newWorkerAt,omitempty"`
 	// How many workers may share one workspace, 1 to 10.
 	WorkersPerWorkspace *int32 `json:"workersPerWorkspace,omitempty"`
+	// Maximum number of parallel active worker workspaces, 1 to 50.
+	MaxWorkerWorkspaces *int32 `json:"maxWorkerWorkspaces,omitempty"`
 	// The harnesses of new workers, in the order of their turns: at least one, none twice. Living
 	// workers keep theirs.
 	Harnesses []AgentHarness `json:"harnesses"`

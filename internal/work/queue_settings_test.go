@@ -25,31 +25,45 @@ func TestTheQueueIsSetByHand(t *testing.T) {
 	want(t, str(u.page(), "mode"), "OFF")
 	want(t, set()["newWorkerAt"].(float64), 5)
 	want(t, set()["workersPerWorkspace"].(float64), 1)
+	want(t, set()["maxWorkerWorkspaces"].(float64), 2)
 	want(t, set()["perWorker"].(float64), 10)
 	want(t, set()["changedBy"], nil)
 	want(t, set()["changedAt"], nil)
 
 	got := u.sets(m{"mode": "DRY", "perWorker": 12, "newWorkerAt": 0})
 	want(t, str(got, "mode"), "DRY")
+	want(t, got["settings"].(map[string]any)["maxWorkerWorkspaces"].(float64), 2)
 	u.after(time.Hour)
 	got = u.sets(m{"workersPerWorkspace": 2})["settings"].(map[string]any)
 	want(t, got["perWorker"].(float64), 12)
 	want(t, got["newWorkerAt"].(float64), 0)
 	want(t, got["workersPerWorkspace"].(float64), 2)
+	want(t, got["maxWorkerWorkspaces"].(float64), 2)
 	want(t, str(got, "changedAt"), "2026-12-23T10:00:00Z")
 	want(t, str(got, "changedBy") != "", true)
 	want(t, str(u.page(), "mode"), "DRY")
 	u.sets(m{"newWorkerAt": 0}) // changes nothing
 	want(t, u.count("select count(*) from work_queue_setting"), 2)
 
+	// Setting maxWorkerWorkspaces persists and partial PATCH omitting it preserves the value (qits-6150).
+	got = u.sets(m{"maxWorkerWorkspaces": 1})["settings"].(map[string]any)
+	want(t, got["maxWorkerWorkspaces"].(float64), 1)
+	got = u.sets(m{"maxWorkerWorkspaces": 50})["settings"].(map[string]any)
+	want(t, got["maxWorkerWorkspaces"].(float64), 50)
+	got = u.sets(m{"workersPerWorkspace": 3})["settings"].(map[string]any)
+	want(t, got["maxWorkerWorkspaces"].(float64), 50)
+	want(t, set()["maxWorkerWorkspaces"].(float64), 50)
+	want(t, u.count("select count(*) from work_queue_setting"), 5)
+
 	for body, why := range map[string]m{"Nothing to set": {}, "perWorker must be from 1 to 50": {"perWorker": 0}, "from 1 to 50": {"perWorker": 51},
 		"newWorkerAt must be from 0 to 49": {"newWorkerAt": 50}, "from 0 to 49": {"newWorkerAt": -1}, "newWorkerAt (12) must be lower than perWorker (12): ": {"newWorkerAt": 12},
-		"workersPerWorkspace must be from 1 to 10": {"workersPerWorkspace": 11}, "": {"mode": "MAYBE"}} {
+		"workersPerWorkspace must be from 1 to 10": {"workersPerWorkspace": 11},
+		"maxWorkerWorkspaces must be from 1 to 50": {"maxWorkerWorkspaces": 0}, "must be from 1 to 50": {"maxWorkerWorkspaces": 51}, "": {"mode": "MAYBE"}} {
 		if code, got := u.call("PATCH", "/work/queue", u.admin, why); code != 400 || !strings.Contains(str(got, "message"), body) {
 			t.Fatal(code, got)
 		}
 	}
-	want(t, u.count("select count(*) from work_queue_setting"), 2)
+	want(t, u.count("select count(*) from work_queue_setting"), 5)
 }
 
 // Who may change the queue and its workers; everybody else may look (criterion 5).

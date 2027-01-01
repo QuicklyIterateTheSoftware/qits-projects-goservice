@@ -4342,7 +4342,8 @@
                 "oomKills": 1,
                 "runState": "RUNNING",
                 "state": "WORKING",
-                "workingAt": "2026-01-01T00:00:00Z"
+                "workingAt": "2026-01-01T00:00:00Z",
+                "workspaceId": 1
               }
             ]
           },
@@ -4475,6 +4476,14 @@
               "matchers": [
                 {
                   "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].workspaceId": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "number"
                 }
               ]
             }

@@ -3220,7 +3220,7 @@ components:
       enum: [OFF, DRY, ON]
     WorkQueueSettings:
       type: object
-      required: [workersPerWorkspace, harnesses, changedBy, changedAt, perWorker, newWorkerAt, startAt]
+      required: [workersPerWorkspace, maxWorkerWorkspaces, harnesses, changedBy, changedAt, perWorker, newWorkerAt, startAt]
       description: "The numbers of the queue. They and the mode are set with setWorkQueue, once for
         the platform, and count from the next pass on; startAt is in project.yml of the project qits."
       properties:
@@ -3228,6 +3228,10 @@ components:
           type: integer
           format: int32
           description: "How many workers may share one workspace (qits-5553)."
+        maxWorkerWorkspaces:
+          type: integer
+          format: int32
+          description: "Maximum number of parallel active worker workspaces (qits-6150)."
         harnesses:
           type: array
           items:
@@ -3268,6 +3272,10 @@ components:
           type: integer
           format: int32
           description: "How many workers may share one workspace, 1 to 10."
+        maxWorkerWorkspaces:
+          type: integer
+          format: int32
+          description: "Maximum number of parallel active worker workspaces, 1 to 50."
         harnesses:
           type: [array, "null"]
           items:
@@ -10082,6 +10090,7 @@ paths:
           body.perWorker: {}
           body.newWorkerAt: {}
           body.workersPerWorkspace: {}
+          body.maxWorkerWorkspaces: {}
           body.harnesses: {}
       requestBody:
         content:

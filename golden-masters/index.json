@@ -8606,7 +8606,8 @@
             "mode": "DRY",
             "perWorker": 12,
             "newWorkerAt": 6,
-            "workersPerWorkspace": 2
+            "workersPerWorkspace": 2,
+            "maxWorkerWorkspaces": 3
           },
           "status": 200,
           "file": "a-queue-with-an-item-in-work/setWorkQueue.json",

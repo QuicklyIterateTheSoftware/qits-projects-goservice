@@ -176,6 +176,7 @@ func TestTheQueueWorksInBatches(t *testing.T) {
 	u.moved("VERIFIED", append(a[5:], b[:3]...)...)
 	u.moved("VERIFIED", b[3:7]...)
 	u.pass()
+	u.ends("worker-1", "")
 	want(t, u.held(), "worker-2:6")
 	u.moved("VERIFIED", b[7])
 	u.pass()
@@ -424,6 +425,7 @@ func TestWhenAWorkerEnds(t *testing.T) {
 	u.pass()
 	_, _, ended = u.w.Asked()
 	want(t, strings.Join(ended, " "), "worker-1") // had ten; worker-2 has 1 of 10
+	u.ends("worker-1", "")
 	u.after(11 * time.Minute)
 	u.pass()
 	_, _, ended = u.w.Asked()
@@ -532,7 +534,7 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 // get nothing and note names the newest (qits-5783).
 func TestOnlyTheNewestWorkerIsRefilledWithoutRoom(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"perWorker": 16, "newWorkerAt": 12})
+	u.sets(m{"perWorker": 16, "newWorkerAt": 12, "maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 60)
 	u.pass()
 	u.runs()
@@ -575,7 +577,7 @@ func TestOnlyTheNewestWorkerIsRefilledWithoutRoom(t *testing.T) {
 // for future refills (qits-5783).
 func TestOlderWorkersDrainAndEndWithoutRoom(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"perWorker": 16, "newWorkerAt": 12})
+	u.sets(m{"perWorker": 16, "newWorkerAt": 12, "maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 80)
 	u.pass()
 	u.runs()
@@ -654,6 +656,7 @@ func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := queue(t, apigen.WorkQueueModeOn)
+			u.sets(m{"maxWorkerWorkspaces": 4})
 			u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
 			q := u.tickets("alpha", 45)
 			u.pass()
@@ -696,7 +699,7 @@ func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
 // worker is lingering below 5 open items (qits-5783).
 func TestOlderWorkerBelowPerWorkerStillAssigns(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"newWorkerAt": 6})
+	u.sets(m{"newWorkerAt": 6, "maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 25)
 	u.pass()
 	u.runs()
@@ -724,6 +727,7 @@ func TestOlderWorkerBelowPerWorkerStillAssigns(t *testing.T) {
 // capacity returns (qits-5889).
 func TestLingeringWorkerHandedOverOnCapacityRefusal(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 45)
 	u.pass()
 	u.runs()
@@ -771,6 +775,7 @@ func TestLingeringWorkerHandedOverOnCapacityRefusal(t *testing.T) {
 func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 	t.Run("capacity available does not hand over", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -804,7 +809,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("skips quota-waiting and transitioning older workers", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"newWorkerAt": 6})
+		u.sets(m{"newWorkerAt": 6, "maxWorkerWorkspaces": 5})
 		q := u.tickets("alpha", 55)
 		u.pass()
 		u.runs()
@@ -843,6 +848,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("all older workers ineligible falls back to refill", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -864,6 +870,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("EndWorker error retries without refilling", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -890,6 +897,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("dry mode reports handover without calling EndWorker or refilling", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -2491,4 +2499,314 @@ func TestImpossibleNeedCountsAsProgressAgainstReturnsMost(t *testing.T) {
 		id(q2), u.now)
 	u.pass()
 	want(t, u.holderOf(q2) != "", true)
+}
+
+// maxWorkerWorkspaces caps parallel active worker workspaces (default 2), counting
+// STARTED, WORKING and ENDING workspaces until ENDED, setting note and
+// nextWorker.reason in both ON and DRY modes without refilling or handing over
+// lingering workers, and preserving existing latest-worker assignment (qits-6150).
+func TestMaxWorkerWorkspacesCap(t *testing.T) {
+	nextReason := func(u *queued) string {
+		t.Helper()
+		return str(u.page()["nextWorker"].(map[string]any), "reason")
+	}
+
+	t.Run("default cap 2 blocks third workspace, counts ENDING until ENDED, and skips refill/handover", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 35)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...) // worker-1: 2 open
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...) // worker-2: 1 open; total 3 <= newWorkerAt(5)
+		want(t, u.held(), "worker-1:2 worker-2:1")
+
+		// 2 of 2 workspaces active -> blocked; no worker-3, no handover of worker-1, no refill of worker-2.
+		u.pass()
+		want(t, u.held(), "worker-1:2 worker-2:1")
+		creations, _, ended := u.w.Asked()
+		want(t, creations, 2)
+		want(t, len(ended), 0)
+		wantMsg := "2 of 2 worker workspaces are active, so no further worker workspace is created"
+		want(t, u.note(), wantMsg)
+		want(t, nextReason(u), wantMsg)
+
+		// Finish worker-1 so it enters ENDING: its workspace still counts as active until ENDED.
+		u.moved("VERIFIED", q[8:10]...)
+		u.pass()
+		_, _, ended = u.w.Asked()
+		want(t, strings.Join(ended, " "), "worker-1")
+		want(t, u.held(), "worker-2:1")
+		creations, _, _ = u.w.Asked()
+		want(t, creations, 2)
+		want(t, u.note(), wantMsg)
+		want(t, nextReason(u), wantMsg)
+
+		// Once worker-1 is ENDED, active workspaces drops to 1 -> worker-3 spawns.
+		u.ends("worker-1", "")
+		u.pass()
+		want(t, u.held(), "worker-2:1 worker-3:10")
+		creations, _, _ = u.w.Asked()
+		want(t, creations, 3)
+	})
+
+	t.Run("limit 1 uses singular message and respects perWorker without refill", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"maxWorkerWorkspaces": 1})
+		q := u.tickets("alpha", 15)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...) // worker-1: 2 open, had=10
+		u.pass()
+		want(t, u.held(), "worker-1:2")
+		creations, _, ended := u.w.Asked()
+		want(t, creations, 1)
+		want(t, len(ended), 0)
+		wantMsg := "1 of 1 worker workspace is active, so no further worker workspace is created"
+		want(t, u.note(), wantMsg)
+		want(t, nextReason(u), wantMsg)
+	})
+
+	t.Run("lowering limit below active count blocks until drained", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"maxWorkerWorkspaces": 3})
+		q := u.tickets("alpha", 40)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:9]...) // worker-1: 1 open
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...) // worker-2: 1 open
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[20:29]...) // worker-3: 1 open
+		want(t, u.held(), "worker-1:1 worker-2:1 worker-3:1")
+
+		// Lower cap to 1 while 3 workspaces are active.
+		u.sets(m{"maxWorkerWorkspaces": 1})
+		u.pass()
+		want(t, u.held(), "worker-1:1 worker-2:1 worker-3:1")
+		wantMsg := "3 worker workspaces are active (limit 1), so no further worker workspace is created"
+		want(t, u.note(), wantMsg)
+		want(t, nextReason(u), wantMsg)
+
+		// Drain worker-1 -> still 2 active > limit 1.
+		u.moved("VERIFIED", q[9])
+		u.pass()
+		u.ends("worker-1", "")
+		u.pass()
+		wantMsg = "2 worker workspaces are active (limit 1), so no further worker workspace is created"
+		want(t, u.note(), wantMsg)
+		want(t, nextReason(u), wantMsg)
+
+		// Drain worker-2 -> 1 active == limit 1 -> singular message.
+		u.moved("VERIFIED", q[19])
+		u.pass()
+		u.ends("worker-2", "")
+		u.pass()
+		wantMsg = "1 of 1 worker workspace is active, so no further worker workspace is created"
+		want(t, u.note(), wantMsg)
+		want(t, nextReason(u), wantMsg)
+
+		// Drain worker-3 -> 0 active < limit 1 -> worker-4 spawns.
+		u.moved("VERIFIED", q[29])
+		u.pass()
+		u.ends("worker-3", "")
+		u.pass()
+		want(t, u.held(), "worker-4:10")
+	})
+
+	t.Run("dry mode reports cap in note and nextWorker.reason without spawning", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...)
+		u.sets(m{"mode": "DRY"})
+		u.pass()
+		wantMsg := "2 of 2 worker workspaces are active, so no further worker workspace is created"
+		want(t, u.note(), wantMsg)
+		want(t, nextReason(u), wantMsg)
+		want(t, len(u.page()["actions"].([]any)), 0)
+		creations, _, ended := u.w.Asked()
+		want(t, creations, 2)
+		want(t, len(ended), 0)
+	})
+
+	t.Run("latest worker with free places still receives new items while cap is reached", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 12)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...) // worker-1: 2 open, had=10
+		u.pass()                       // worker-2 spawns and takes q[10], q[11] (had=2 < 10)
+		u.runs()
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		// Adding 3 more tickets assigns them to worker-2 (latest worker with free places) even though 2 of 2 workspaces are active.
+		more := u.tickets("beta", 3)
+		u.pass()
+		want(t, u.held(), "worker-1:2 worker-2:5")
+		for _, id := range more {
+			want(t, u.holderOf(id), "worker-2")
+		}
+		creations, _, _ := u.w.Asked()
+		want(t, creations, 2)
+	})
+}
+
+// When workersPerWorkspace > 1 and active workspaces equal maxWorkerWorkspaces,
+// a new worker may still be spawned if an existing workspace has room and at least
+// one non-ending, non-refused worker; otherwise creation is blocked (qits-6150).
+func TestMaxWorkerWorkspacesSharedWorkspace(t *testing.T) {
+	t.Run("allows joining non-ending shared workspace at limit and blocks once full", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+		q := u.tickets("alpha", 55)
+
+		// worker-1 on ws 1.
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:9]...)
+		// worker-2 joins ws 1 (1 workspace active, full 2/2).
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...)
+		// worker-3 spawns on ws 2 (2 workspaces active, ws 2 has 1/2 -> joinable).
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[20:29]...)
+		want(t, u.held(), "worker-1:1 worker-2:1 worker-3:1")
+
+		// active == 2 == limit, but ws 2 has room (1 < 2) and worker-3 is WORKING -> worker-4 joins ws 2.
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[30:39]...)
+		want(t, u.held(), "worker-1:1 worker-2:1 worker-3:1 worker-4:1")
+		creations, _, _ := u.w.Asked()
+		want(t, creations, 4)
+
+		// Now both ws 1 (2/2) and ws 2 (2/2) are full -> worker-5 is blocked.
+		u.pass()
+		want(t, u.held(), "worker-1:1 worker-2:1 worker-3:1 worker-4:1")
+		creations, _, _ = u.w.Asked()
+		want(t, creations, 4)
+		want(t, u.note(), "2 of 2 worker workspaces are active, so no further worker workspace is created")
+	})
+
+	t.Run("blocks at limit when only workspace with room is ending or start-refused", func(t *testing.T) {
+		for _, mode := range []string{"ending", "refused"} {
+			t.Run(mode, func(t *testing.T) {
+				u := queue(t, apigen.WorkQueueModeOn)
+				u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+				if mode == "refused" {
+					u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
+					u.sets(m{"harnesses": []string{"CLAUDE", "AGY"}})
+				}
+				q := u.tickets("alpha", 40)
+				u.pass()
+				u.runs()
+				u.moved("VERIFIED", q[0:9]...)
+				u.pass()
+				u.runs()
+				u.moved("VERIFIED", q[10:19]...)
+				u.pass()
+				u.runs()
+				u.moved("VERIFIED", q[20:29]...)
+				// ws 1 has worker-1 & worker-2 (full 2/2); ws 2 has worker-3 (1/2).
+				if mode == "ending" {
+					u.w.Change("worker-3", func(x *workspaces.Worker) { x.State = workspaces.WorkerEnding })
+				} else {
+					// worker-3 is CLAUDE (with StartRefusal); next turn is AGY, so StartRefusal doesn't trip
+					// the same-harness refusal guard in create(), letting activeWorkerWorkspaces evaluate canJoin.
+					u.w.Change("worker-3", func(x *workspaces.Worker) { x.StartRefusal = "container crashed" })
+				}
+				u.pass()
+				creations, _, _ := u.w.Asked()
+				want(t, creations, 3)
+				want(t, u.note(), "2 of 2 worker workspaces are active, so no further worker workspace is created")
+			})
+		}
+	})
+
+	t.Run("blocks when active exceeds limit even if a shared workspace has room", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"maxWorkerWorkspaces": 3})
+		q := u.tickets("alpha", 40)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:9]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[20:29]...)
+		// 3 distinct workspaces (1 worker each). Lower limit to 2 and enable sharing: active(3) > limit(2) still blocks.
+		u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+		u.pass()
+		creations, _, _ := u.w.Asked()
+		want(t, creations, 3)
+		want(t, u.note(), "3 worker workspaces are active (limit 2), so no further worker workspace is created")
+	})
+}
+
+// Workers without a workspaceId (pending placement) each count as 1 distinct active
+// workspace and cannot be joined (qits-6150).
+func TestMaxWorkerWorkspacesPendingUnplaced(t *testing.T) {
+	t.Run("unplaced worker counts toward limit", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:8]...)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...)
+		u.w.Change("worker-2", func(x *workspaces.Worker) { x.WorkspaceID = nil })
+		u.pass()
+		creations, _, _ := u.w.Asked()
+		want(t, creations, 2)
+		want(t, u.note(), "2 of 2 worker workspaces are active, so no further worker workspace is created")
+	})
+
+	t.Run("two unplaced workers cannot be joined even with workersPerWorkspace > 1", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+		q := u.tickets("alpha", 30)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:9]...)
+		u.w.Change("worker-1", func(x *workspaces.Worker) { x.WorkspaceID = nil })
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...)
+		u.w.Change("worker-2", func(x *workspaces.Worker) { x.WorkspaceID = nil })
+		u.pass()
+		creations, _, _ := u.w.Asked()
+		want(t, creations, 2)
+		want(t, u.note(), "2 of 2 worker workspaces are active, so no further worker workspace is created")
+	})
+
+	t.Run("placed workspace with room can still be joined alongside an unplaced worker", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+		q := u.tickets("alpha", 35)
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[0:9]...)
+		// Make worker-1 unplaced so worker-2 allocates ws 1 (1/2) on its own.
+		u.w.Change("worker-1", func(x *workspaces.Worker) { x.WorkspaceID = nil })
+		u.pass()
+		u.runs()
+		u.moved("VERIFIED", q[10:19]...)
+		// Now active = 1 (ws 1 with worker-2) + 1 (unplaced worker-1) = 2, and ws 1 has room (1/2) -> worker-3 joins ws 1.
+		u.pass()
+		creations, _, _ := u.w.Asked()
+		want(t, creations, 3)
+	})
 }

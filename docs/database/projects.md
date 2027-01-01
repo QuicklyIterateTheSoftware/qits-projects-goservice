@@ -563,6 +563,7 @@ erDiagram
     text changed_by "not null"
     text changed_by_name "not null"
     text[] harnesses "not null"
+    integer max_worker_workspaces "not null"
     text mode "not null"
     integer new_worker_at "not null"
     integer per_worker "not null"

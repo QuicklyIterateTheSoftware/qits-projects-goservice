@@ -18,6 +18,7 @@ type Workers struct {
 	Now     func() time.Time
 	list    []workspaces.Worker
 	byKey   map[string]string
+	nextWS  int64
 	off     bool
 	// readErr fails the lists, createErr the creation; lost creates and then
 	// fails with it.
@@ -123,8 +124,43 @@ func (w *Workers) CreateWorker(_ context.Context, prompt, key string, perWorkspa
 		harness = ""
 	}
 	w.prompts = append(w.prompts, prompt)
+	var wsID int64
+	if perWorkspace > 1 {
+		type wsInfo struct {
+			workers  int
+			joinable bool
+		}
+		byWS := map[int64]*wsInfo{}
+		var order []int64
+		for _, existing := range w.list {
+			if existing.State == workspaces.WorkerEnded || existing.WorkspaceID == nil {
+				continue
+			}
+			id := *existing.WorkspaceID
+			info := byWS[id]
+			if info == nil {
+				info = &wsInfo{}
+				byWS[id] = info
+				order = append(order, id)
+			}
+			info.workers++
+			if existing.State != workspaces.WorkerEnding && existing.StartRefusal == "" {
+				info.joinable = true
+			}
+		}
+		for _, id := range order {
+			if info := byWS[id]; info.workers < perWorkspace && info.joinable {
+				wsID = id
+				break
+			}
+		}
+	}
+	if wsID == 0 {
+		w.nextWS++
+		wsID = w.nextWS
+	}
 	name := fmt.Sprintf("worker-%d", len(w.list)+1)
-	x := workspaces.Worker{ID: HolderID(name), Name: name, State: workspaces.WorkerStarted, RunState: "QUEUED", CreatedAt: w.Now(), Harness: harness}
+	x := workspaces.Worker{ID: HolderID(name), Name: name, State: workspaces.WorkerStarted, RunState: "QUEUED", CreatedAt: w.Now(), WorkspaceID: &wsID, Harness: harness}
 	w.list = append(w.list, x)
 	if w.byKey == nil {
 		w.byKey = map[string]string{}

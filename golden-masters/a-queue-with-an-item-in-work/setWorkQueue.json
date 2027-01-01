@@ -3,6 +3,7 @@
   "passedAt": null,
   "settings": {
     "workersPerWorkspace": 2,
+    "maxWorkerWorkspaces": 3,
     "harnesses": [
       "CLAUDE"
     ],

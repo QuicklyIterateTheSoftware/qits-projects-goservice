@@ -569,6 +569,7 @@ type WorkQueueSetting struct {
 	ChangedByName       string
 	ChangedAt           time.Time
 	Harnesses           []string
+	MaxWorkerWorkspaces int32
 }
 
 type WorkerByHand struct {

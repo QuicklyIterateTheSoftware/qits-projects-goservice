@@ -979,6 +979,17 @@ func (p *queuePass) create(ctx context.Context) error {
 		p.note = why + ". So no further worker is created"
 		return p.refill(ctx)
 	}
+	if active, canJoin := p.activeWorkerWorkspaces(); active > p.set.maxWorkerWorkspaces || (active == p.set.maxWorkerWorkspaces && !canJoin) {
+		switch {
+		case active > p.set.maxWorkerWorkspaces:
+			p.note = fmt.Sprintf("%d worker workspaces are active (limit %d), so no further worker workspace is created", active, p.set.maxWorkerWorkspaces)
+		case p.set.maxWorkerWorkspaces == 1:
+			p.note = "1 of 1 worker workspace is active, so no further worker workspace is created"
+		default:
+			p.note = fmt.Sprintf("%d of %d worker workspaces are active, so no further worker workspace is created", active, p.set.maxWorkerWorkspaces)
+		}
+		return nil
+	}
 	made, full, err := p.newWorker(ctx)
 	switch {
 	case err != nil:
@@ -992,6 +1003,47 @@ func (p *queuePass) create(ctx context.Context) error {
 		return nil
 	}
 	return p.refill(ctx)
+}
+
+// activeWorkerWorkspaces counts the distinct workspaces currently occupied by
+// live (STARTED, WORKING, ENDING) workers, and reports whether a new worker
+// could still join an existing shared workspace without creating a new one
+// (qits-6150).
+func (p *queuePass) activeWorkerWorkspaces() (count int, canJoin bool) {
+	type wsInfo struct {
+		workers  int
+		joinable bool
+	}
+	byWS := map[int64]*wsInfo{}
+	unplaced := 0
+	for _, w := range p.workers {
+		if w.State == workspaces.WorkerEnded {
+			continue
+		}
+		if w.WorkspaceID == nil {
+			unplaced++
+			continue
+		}
+		info := byWS[*w.WorkspaceID]
+		if info == nil {
+			info = &wsInfo{}
+			byWS[*w.WorkspaceID] = info
+		}
+		info.workers++
+		if w.State != workspaces.WorkerEnding && w.StartRefusal == "" {
+			info.joinable = true
+		}
+	}
+	count = len(byWS) + unplaced
+	if p.set.perWorkspace > 1 {
+		for _, info := range byWS {
+			if info.workers < p.set.perWorkspace && info.joinable {
+				canJoin = true
+				break
+			}
+		}
+	}
+	return count, canJoin
 }
 
 // handOverLingering cleanly hands over and ends the oldest older working worker

@@ -45,6 +45,8 @@ type Worker struct {
 	Name      string    `json:"name"`
 	State     string    `json:"state"`
 	CreatedAt time.Time `json:"createdAt"`
+	// WorkspaceID is the worker's workspace row id; nil while not yet placed on a workspace (qits-6150).
+	WorkspaceID *int64 `json:"workspaceId"`
 	// Harness is CLAUDE or AGY; "" from a qits-workspaces from before
 	// qits-5618, where every worker is CLAUDE.
 	Harness string `json:"harness"`

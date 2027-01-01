@@ -558,8 +558,8 @@ or the agent's id at qits-workspaces) and `assignee`, a copy of the name to show
 The platform gives out the work items by itself: it assigns them in batches to its workers, the agents
 of qits-workspaces that are bound to no project, and creates and ends workers for that (`internal/work/queue.go`).
 **It is set by hand** (qits-5552), with `PATCH /projects/api/work/queue` (`qits work queue set`): the mode, how many items
-a worker gets (`perWorker`, 1 to 50, default 10), at how many in work the next worker comes (`newWorkerAt`, lower than that, default 5) and how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1;
-sent to qits-workspaces with each creation, qits-5553). `OFF`, the default, makes no pass; `DRY` makes them and only says on `GET /projects/api/work/queue`
+a worker gets (`perWorker`, 1 to 50, default 10), at how many in work the next worker comes (`newWorkerAt`, lower than that, default 5), how many workers may share a workspace (`workersPerWorkspace`, 1 to 10, default 1;
+sent to qits-workspaces with each creation, qits-5553), and the maximum number of parallel active worker workspaces (`maxWorkerWorkspaces`, 1 to 50, default 2, qits-6150). `OFF`, the default, makes no pass; `DRY` makes them and only says on `GET /projects/api/work/queue`
 (`qits work queue`) and in the log what it would do; `ON` does it. A change counts from the next pass on, and OFF at once. Each one
 is a row of `work_queue_setting` with who and when. Off, only who held an item is written (`item_hold`). People with
 `qits:admin`, admin agents and the platform's desk change it.

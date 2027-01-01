@@ -704,6 +704,12 @@
         },
         {
           "names": [
+            "--max-worker-workspaces"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
             "--mode"
           ],
           "type": "string"
