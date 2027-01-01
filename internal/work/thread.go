@@ -507,7 +507,6 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	author := commentAuthor(c)
 	authorWork := s.authorWork(ctx, c)
 	now := s.D.Clock()
-	was := blockOf(e, now).blocked
 	remark := "Blocked: " + stated
 	if !blocked {
 		remark = "Unblocked."
@@ -521,6 +520,8 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	}
 	var written *row
 	var explicitBefore bool
+	var was blockState
+	var itemNeeds []need
 	err = s.inTx(ctx, func(q *store.Queries) error {
 		if err := right.Still(ctx, q); err != nil {
 			return err
@@ -537,6 +538,14 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 		if err != nil {
 			return err
 		}
+		if !lifecycle.RunsNoPhase(cur.Archetype) {
+			all, err := needsOf(ctx, q, []string{cur.ID})
+			if err != nil {
+				return err
+			}
+			itemNeeds = all[cur.ID]
+		}
+		was = blockOf(cur, now, itemNeeds)
 		explicitBefore = cur.Blocked
 		cur.Blocked = blocked
 		if blocked {
@@ -561,10 +570,10 @@ func (s Service) setBlocked(ctx context.Context, c caller.Caller, e store.Entity
 	if explicitBefore != written.Blocked {
 		s.publishBlockChanged(ctx, written, statedReason, by)
 	}
-	b := blockOf(written.Entity, s.D.Clock())
-	if was != b.blocked && (written.Archetype == apigen.ArchetypeTicket.String() || written.Archetype == apigen.ArchetypeEpic.String()) {
+	b := blockOf(written.Entity, s.D.Clock(), itemNeeds)
+	if (was.blocked != b.blocked || deref(was.source) != deref(b.source)) && (written.Archetype == apigen.ArchetypeTicket.String() || written.Archetype == apigen.ArchetypeEpic.String()) {
 		s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, written.Entity, b))
 	}
 	return Block{QualifiedID: qualify(resolve.SlugOf(ctx, s.q(), written.ProjectID), written.Number), Archetype: enum.Of(apigen.ParseArchetype, written.Archetype), Status: written.Status, Blocked: b.blocked,
-		BlockSource: enum.Or(b.source), BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy)}, nil
+		BlockSource: enum.Or(b.source), BlockSources: b.sources, BlockReason: enum.Or(b.reason), BlockedBy: enum.Or(b.blockedBy)}, nil
 }

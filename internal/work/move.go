@@ -1130,7 +1130,11 @@ func (s Service) setStatus(ctx context.Context, c caller.Caller, e store.Entity,
 	}
 	s.afterTransition(ctx, res.r.Entity, res.before, deref(m.name))
 	res.r.Parent, res.r.Position = before.Parent, before.Position
-	it := res.r.wire(s.slugOf(ctx, res.r.ProjectID), s.D.Clock())
+	needs, err := needsOf(ctx, s.q(), []string{res.r.ID})
+	if err != nil {
+		return Item{}, err
+	}
+	it := res.r.wire(s.slugOf(ctx, res.r.ProjectID), s.D.Clock(), needs[res.r.ID])
 	s.named(ctx, answer[Item]{res.r, &it})
 	it.StatusBefore, it.ChangedBy = &res.before, m.name
 	return it, nil

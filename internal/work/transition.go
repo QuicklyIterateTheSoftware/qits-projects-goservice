@@ -338,12 +338,20 @@ func (s Service) transition(ctx context.Context, c caller.Caller, request []keye
 			s.deliver(ctx, w.r.Entity, deref(by), false)
 		}
 	}
+	ids := make([]string, len(done.written))
+	for i, w := range done.written {
+		ids[i] = w.r.ID
+	}
+	needs, err := needsOf(ctx, s.q(), ids)
+	if err != nil {
+		return nil, err
+	}
 	byKey := ojson.New()
 	now := s.D.Clock()
 	items := make([]Item, len(done.written))
 	answered := make([]answer[Item], len(done.written))
 	for i, w := range done.written {
-		items[i] = w.r.wire(s.slugOf(ctx, w.r.ProjectID), now)
+		items[i] = w.r.wire(s.slugOf(ctx, w.r.ProjectID), now, needs[w.r.ID])
 		before := w.before
 		items[i].StatusBefore, items[i].ChangedBy = &before, by
 		answered[i] = answer[Item]{w.r, &items[i]}

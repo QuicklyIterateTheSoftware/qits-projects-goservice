@@ -5,6 +5,9 @@
     "status": "REPORTED",
     "blocked": true,
     "blockSource": "EXPLICIT",
+    "blockSources": [
+      "EXPLICIT"
+    ],
     "blockReason": "Waiting for the database team to confirm the new limit.",
     "blockedBy": "dev"
   }

@@ -161,5 +161,13 @@ func (s Service) signalTheAgent(ctx context.Context, e store.Entity, now time.Ti
 	if s.D.Turns == nil {
 		return
 	}
-	s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, e, blockOf(e, now)))
+	var itemNeeds []need
+	if !lifecycle.RunsNoPhase(e.Archetype) {
+		if all, err := needsOf(ctx, s.q(), []string{e.ID}); err == nil {
+			itemNeeds = all[e.ID]
+		} else {
+			s.D.Log.Warn("could not read needs when signalling an item's agent", "item", e.ID, "error", err)
+		}
+	}
+	s.D.Agents().EntityChanged(ctx, s.signalOf(ctx, e, blockOf(e, now, itemNeeds)))
 }
