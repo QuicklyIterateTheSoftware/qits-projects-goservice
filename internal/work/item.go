@@ -24,8 +24,9 @@ type target struct {
 	projectSlug, repositoryID, repositoryName, branch string
 }
 
-// holding are the unmet needs that hold r back; none unless r is REFINED or
-// READY_FOR_DEV (Java UnmetNeeds.holding).
+// holding are the open needs that hold r back; none unless r is REFINED or
+// READY_FOR_DEV (Java UnmetNeeds.holding). An impossible need does not hold the
+// item back.
 func (s Service) holding(ctx context.Context, r *row) ([]need, error) {
 	if r.Status != lifecycle.Refined && r.Status != lifecycle.ReadyForDev {
 		return nil, nil
@@ -36,7 +37,7 @@ func (s Service) holding(ctx context.Context, r *row) ([]need, error) {
 	}
 	var out []need
 	for _, n := range all[r.ID] {
-		if !n.Met {
+		if n.State == apigen.NeedStateOpen {
 			out = append(out, n)
 		}
 	}

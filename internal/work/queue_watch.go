@@ -452,8 +452,9 @@ func (p *queuePass) returns(r *row) (all, sinceMet []store.ItemHold) {
 	return all, sinceMet
 }
 
-// noteNeedsMet remembers which of the items had a need met since they were last
-// given back. It is seen here, as the next holder may replace the needs.
+// noteNeedsMet remembers which of the items had a need met or made impossible
+// since they were last given back. It is seen here, as the next holder may
+// replace the needs.
 func (p *queuePass) noteNeedsMet(ctx context.Context, q *store.Queries) error {
 	var ids []string
 	for id := range p.gaveBack {
@@ -468,7 +469,8 @@ func (p *queuePass) noteNeedsMet(ctx context.Context, q *store.Queries) error {
 		return err
 	}
 	for _, n := range needs {
-		if lifecycle.NeedReached(n.Present, n.Wanted) && !lifecycle.NeedReached(n.AtReturn, n.Wanted) {
+		if (lifecycle.NeedReached(n.Present, n.Wanted) && !lifecycle.NeedReached(n.AtReturn, n.Wanted)) ||
+			(lifecycle.NeedImpossible(n.Archetype, n.Present, n.Wanted) && !lifecycle.NeedImpossible(n.Archetype, n.AtReturn, n.Wanted)) {
 			met = append(met, n.EntityID)
 		}
 	}

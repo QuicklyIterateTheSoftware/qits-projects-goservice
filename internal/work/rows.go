@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -173,8 +174,13 @@ func needRef(id, wanted, title, archetype, current string, number int64, slug st
 	switch {
 	case n.Met:
 		n.State = apigen.NeedStateMet
-	case lifecycle.NeedImpossible(archetype, current):
-		n.State, n.Reason = apigen.NeedStateImpossible, "the issue was made obsolete"
+	case lifecycle.NeedImpossible(archetype, current, wanted):
+		n.State = apigen.NeedStateImpossible
+		if archetype == apigen.ArchetypeIssue.String() && current == lifecycle.Obsolete {
+			n.Reason = "the issue was made obsolete"
+		} else {
+			n.Reason = "the " + strings.ToLower(archetype) + " was dropped"
+		}
 	}
 	return need{NeedRef: n, id: id}
 }
@@ -183,6 +189,16 @@ func unmet(needs []need) int {
 	n := 0
 	for _, x := range needs {
 		if !x.Met {
+			n++
+		}
+	}
+	return n
+}
+
+func openNeeds(needs []need) int {
+	n := 0
+	for _, x := range needs {
+		if x.State == apigen.NeedStateOpen {
 			n++
 		}
 	}

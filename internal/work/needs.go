@@ -36,8 +36,10 @@ import (
 //     before the need was stated.
 //   - REJECTED, CONFLICTED and FAILED are not met yet: a push or a rerun goes on.
 //   - WITHDRAWN is the end, and so is a branch deleted unreleased. The need can
-//     no longer be met then. It stays unmet, and the holder and the desk hear of
-//     it. Should such a branch be pushed again, the need is open again.
+//     no longer be met then. It does not count as met (so it still holds a
+//     VERIFIED release), but it no longer holds the item out of the queue, and
+//     the holder and the desk hear of it. Should such a branch be pushed again,
+//     the need is open again.
 //   - An OBSOLETE request's branches moved to its successor, so the need follows
 //     them there.
 //
@@ -565,8 +567,8 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 	now := s.D.Clock()
 	var e store.Entity
 	var said *toldComment
-	var met []store.WorkNeedOutside
-	allMet, changed := false, false
+	var met, ended []store.WorkNeedOutside
+	allMet, noOpen, changed := false, false, false
 	err := s.inTx(ctx, func(q *store.Queries) error {
 		var err error
 		if e, err = q.GetEntityForUpdate(ctx, id); err != nil {
@@ -579,7 +581,6 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 		if err != nil {
 			return err
 		}
-		var ended []store.WorkNeedOutside
 		for _, r := range rows {
 			n, ok := read[r.Key]
 			if !ok || r.State == apigen.NeedStateMet.String() {
@@ -613,7 +614,9 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 			return err
 		}
 		allMet = unmet(needs[id]) == 0
-		if allMet {
+		remainingOpen := openNeeds(needs[id])
+		noOpen = remainingOpen == 0
+		if noOpen {
 			if err := q.SetOutsideNeedsTold(ctx, store.SetOutsideNeedsToldParams{Ids: []string{id}, ToldAt: &now}); err != nil {
 				return err
 			}
@@ -623,9 +626,9 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 		}
 		switch {
 		case len(ended) > 0:
-			said, err = s.writeToHolder(ctx, q, e, true, impossibleText(e, ended))
-		case allMet && !atWrite:
-			said, err = s.writeToHolder(ctx, q, e, false, metText(e, met))
+			said, err = s.writeToHolder(ctx, q, e, true, impossibleText(e, remainingOpen, ended))
+		case noOpen && !atWrite:
+			said, err = s.writeToHolder(ctx, q, e, false, metText(e, met, allMet))
 		}
 		return err
 	})
@@ -642,7 +645,7 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 	for _, r := range met {
 		s.publishMet(ctx, e, r, allMet, now)
 	}
-	if allMet && len(met) > 0 {
+	if noOpen && (len(met) > 0 || len(ended) > 0) {
 		s.resumeHeld(ctx, id, platform)
 	}
 	return nil
@@ -730,7 +733,7 @@ func (s Service) announce(ctx context.Context, w *toldComment) {
 	}
 }
 
-func metText(e store.Entity, last []store.WorkNeedOutside) string {
+func metText(e store.Entity, last []store.WorkNeedOutside, allMet bool) string {
 	parts := make([]string, len(last))
 	for i, r := range last {
 		switch r.Kind {
@@ -742,28 +745,39 @@ func metText(e store.Entity, last []store.WorkNeedOutside) string {
 			parts[i] = "the " + outsideWords(r) + " has passed"
 		}
 	}
-	return "All that this " + strings.ToLower(e.Archetype) + " waits for is met now: " + strings.Join(parts, ", ") + "."
+	noun := strings.ToLower(e.Archetype)
+	if !allMet {
+		return "No open need holds this " + noun + " any more: " + strings.Join(parts, ", ") + " (another need can no longer be met)."
+	}
+	return "All that this " + noun + " waits for is met now: " + strings.Join(parts, ", ") + "."
 }
 
-func impossibleText(e store.Entity, ended []store.WorkNeedOutside) string {
+func impossibleText(e store.Entity, remainingOpen int, ended []store.WorkNeedOutside) string {
 	parts := make([]string, len(ended))
 	for i, r := range ended {
 		parts[i] = outsideWords(r) + " (" + deref(r.Reason) + ")"
 	}
-	return inVainText(e, parts...)
+	return inVainText(e, remainingOpen, parts...)
 }
 
-func inVainText(e store.Entity, parts ...string) string {
+func inVainText(e store.Entity, remainingOpen int, parts ...string) string {
 	noun := strings.ToLower(e.Archetype)
-	return "This " + noun + " waits for something that can no longer be met: " + strings.Join(parts, ", ") +
-		". It does not count as met, so the " + noun + " stays held until its needs are changed."
+	head := "This " + noun + " waits for something that can no longer be met: " + strings.Join(parts, ", ") + "."
+	switch {
+	case e.Status == lifecycle.Verified:
+		return head + " It does not count as met, so the release of this " + noun + " stays held until its needs are changed."
+	case remainingOpen > 0:
+		return head + " It does not count as met and no longer holds the " + noun + " out of the queue, though other open needs still do."
+	default:
+		return head + " It does not count as met and no longer holds the " + noun + " out of the queue — reassess whether it can proceed, or set a new need and give it back."
+	}
 }
 
 // tellMetByItem tells the holder of an item whose last open need was a work
-// item that all is met. An agent hears of each needed item's moves already, so
-// it is told only when the item also waits for something else; a person always.
-// An item that was given back has no holder who would hear of it: the desk does.
-// A note is always told, also while other needs are open.
+// item that no open need remains. An agent hears of each needed item's moves
+// already, so it is told only when the item also waits for something else; a
+// person always. An item that was given back has no holder who would hear of
+// it: the desk does. A note is always told, also while other needs are open.
 func (s Service) tellMetByItem(ctx context.Context, id, note string) {
 	var said *toldComment
 	err := s.inTx(ctx, func(q *store.Queries) error {
@@ -775,7 +789,7 @@ func (s Service) tellMetByItem(ctx context.Context, id, note string) {
 		if err != nil {
 			return err
 		}
-		if unmet(needs[id]) > 0 {
+		if openNeeds(needs[id]) > 0 {
 			if note != "" {
 				said, err = s.writeToHolder(ctx, q, e, false, note)
 			}
@@ -796,6 +810,9 @@ func (s Service) tellMetByItem(ctx context.Context, id, note string) {
 			return err
 		}
 		text := "All that this " + strings.ToLower(e.Archetype) + " waits for is met now."
+		if unmet(needs[id]) > 0 {
+			text = "No open need holds this " + strings.ToLower(e.Archetype) + " any more (another need can no longer be met)."
+		}
 		if note != "" {
 			text += " " + note
 		}

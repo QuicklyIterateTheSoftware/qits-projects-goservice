@@ -102,7 +102,7 @@ from entity e where e.id = any(@entity_ids::text[]);
 -- name: ListNeedsAtReturn :many
 -- The needs of the items that are items, with their status now and when the item
 -- was last given back; '' for one that was filed later.
-select n.entity_id, n.status as wanted, e.status as present, (case when e.created_at > h.at then '' else coalesce(
+select n.entity_id, e.archetype, n.status as wanted, e.status as present, (case when e.created_at > h.at then '' else coalesce(
     (select a.snapshot::json ->> 'status' from audit_entry a
         where a.entity_type = e.archetype and a.entity_id = e.id and a.changed_at <= h.at and a.snapshot like '{%'
         order by a.changed_at desc, a.id desc limit 1), e.status) end)::text as at_return
@@ -112,9 +112,9 @@ from (select entity_id, max(until)::timestamptz as at from item_hold
     join entity e on e.id = n.needed_entity_id;
 
 -- name: ListOutsideNeedsMetSinceReturn :many
--- Which of the items had a need that is no item met since they were last given back.
+-- Which of the items had a need that is no item met or made impossible since they were last given back.
 select distinct n.entity_id from work_need_outside n
-where n.entity_id = any(@entity_ids::text[]) and n.state = 'MET'
+where n.entity_id = any(@entity_ids::text[]) and n.state in ('MET', 'IMPOSSIBLE')
     and n.changed_at > (select max(h.until) from item_hold h where h.entity_id = n.entity_id and h.given_back);
 
 -- name: LastWordOfAgent :one

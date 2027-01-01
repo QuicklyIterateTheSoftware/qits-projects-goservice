@@ -247,7 +247,7 @@ func TestARequestThatEnded(t *testing.T) {
 	// Impossible already when it is written: said at once.
 	q := f.waits(m{"releaseRequest": "a-rr-1"})
 	f.need(q, "IMPOSSIBLE", "release request a-rr-1 was withdrawn (no longer wanted by ann x)")
-	if said := f.said(q); len(said) != 1 || !strings.Contains(said[0], "stays held until its needs are changed") {
+	if said := f.said(q); len(said) != 1 || !strings.Contains(said[0], "no longer holds the ticket out of the queue — reassess whether it can proceed, or set a new need and give it back.") {
 		t.Fatal(said)
 	}
 	f.need(f.waits(m{"releaseRequest": "a-rr-2"}), "IMPOSSIBLE", "release request a-rr-2 is obsolete, and no other one took its branches over")
@@ -389,5 +389,72 @@ func TestAClosedItemIsNotTold(t *testing.T) {
 	f.sweep()
 	if said := f.said(q); len(said) != before {
 		t.Fatal(said)
+	}
+}
+
+func TestImpossibleNeedNotificationsAndResume(t *testing.T) {
+	f, _, rel := dispatching(t)
+	rel.stands("a-rr-1", app.NeededRequest{State: "PENDING"})
+	rel.stands("a-rr-2", app.NeededRequest{State: "PENDING"})
+	rel.stands("a-rr-3", app.NeededRequest{State: "PENDING"})
+
+	// 1. remainingOpen > 0: comment mentions other open needs still hold; pre-approved REFINED stays REFINED.
+	two := f.waits(m{"releaseRequest": "a-rr-1"}, m{"at": "2999-01-01T00:00:00Z"})
+	f.ready(two)
+	twoID := f.idOf(f.must(200, "GET", "/work/"+two, f.admin, nil))
+	f.set(twoID, "status", "REFINED")
+	f.set(twoID, "pre_approved_by", "dev")
+	rel.stands("a-rr-1", app.NeededRequest{State: "WITHDRAWN"})
+	f.requestMoved("a-rr-1")
+	if got := newest(f.said(two)); !strings.Contains(got, "no longer holds the ticket out of the queue, though other open needs still do.") {
+		t.Fatal(got)
+	}
+	if s := str(f.must(200, "GET", "/work/"+two, f.admin, nil), "status"); s != "REFINED" {
+		t.Fatalf("still held by open date need: got %s", s)
+	}
+
+	// 2. remainingOpen == 0 when last open need becomes IMPOSSIBLE: pre-approved REFINED resumes to READY_FOR_DEV.
+	one := f.waits(m{"releaseRequest": "a-rr-2"})
+	f.ready(one)
+	oneID := f.idOf(f.must(200, "GET", "/work/"+one, f.admin, nil))
+	f.set(oneID, "status", "REFINED")
+	f.set(oneID, "pre_approved_by", "dev")
+	rel.stands("a-rr-2", app.NeededRequest{State: "WITHDRAWN"})
+	f.requestMoved("a-rr-2")
+	if got := newest(f.said(one)); !strings.Contains(got, "no longer holds the ticket out of the queue — reassess whether it can proceed, or set a new need and give it back.") {
+		t.Fatal(got)
+	}
+	if s := str(f.must(200, "GET", "/work/"+one, f.admin, nil), "status"); s != "READY_FOR_DEV" {
+		t.Fatalf("expected pre-approved item to resume on impossible need: got %s", s)
+	}
+
+	// 3. Last open need met alongside earlier IMPOSSIBLE need: WorkNeedMet.allMet stays false, holder told, pre-approved resumes.
+	needed := str(f.ticket("alpha", "Needed"), "qualifiedId")
+	mixed := f.waits(m{"releaseRequest": "a-rr-1"}, m{"item": needed, "status": "DROPPED"})
+	f.must(200, "PATCH", "/work/"+mixed, f.admin, m{"assignee": "ann"})
+	f.ready(mixed)
+	mixedID := f.idOf(f.must(200, "GET", "/work/"+mixed, f.admin, nil))
+	f.set(mixedID, "status", "REFINED")
+	f.set(mixedID, "pre_approved_by", "dev")
+	f.env.Bus.Reset()
+	f.move(200, needed, f.admin, m{"target": "DROPPED", "outcome": "WONT_DO"})
+	if got := f.metEvents(); len(got) != 1 || got[0]["allMet"] != false {
+		t.Fatalf("expected allMet=false when an impossible need remains: %v", got)
+	}
+	if got := newest(f.said(mixed)); !strings.Contains(got, "@ann No open need holds this ticket any more (another need can no longer be met).") {
+		t.Fatal(got)
+	}
+	if s := str(f.must(200, "GET", "/work/"+mixed, f.admin, nil), "status"); s != "READY_FOR_DEV" {
+		t.Fatalf("expected mixed item to resume once last open need is met: got %s", s)
+	}
+
+	// 4. VERIFIED item: comment explicitly says release stays held until needs are changed.
+	ver := f.waits(m{"releaseRequest": "a-rr-3"})
+	verID := f.idOf(f.must(200, "GET", "/work/"+ver, f.admin, nil))
+	f.set(verID, "status", "VERIFIED")
+	rel.stands("a-rr-3", app.NeededRequest{State: "WITHDRAWN"})
+	f.requestMoved("a-rr-3")
+	if got := newest(f.said(ver)); !strings.Contains(got, "the release of this ticket stays held until its needs are changed.") {
+		t.Fatal(got)
 	}
 }

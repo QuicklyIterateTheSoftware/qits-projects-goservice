@@ -124,7 +124,7 @@ func (s Service) waitsStill(ctx context.Context, cur store.Entity, needs []state
 			if err != nil {
 				return false, err
 			}
-			if !lifecycle.NeedReached(e.Status, *n.status) && !lifecycle.NeedImpossible(e.Archetype, e.Status) {
+			if !lifecycle.NeedReached(e.Status, *n.status) && !lifecycle.NeedImpossible(e.Archetype, e.Status, *n.status) {
 				return true, nil
 			}
 			continue
@@ -144,32 +144,56 @@ func (s Service) waitsStill(ctx context.Context, cur store.Entity, needs []state
 	return false, nil
 }
 
-// tellNeedersInVain writes on each open item that needs the issue r, which has
-// just become OBSOLETE, that nothing will answer it: to the holder and the desk.
-// It is part of the move's transaction, so that a restart neither loses nor
-// repeats it.
-func (s Service) tellNeedersInVain(ctx context.Context, q *store.Queries, r *row) ([]*toldComment, error) {
-	if !lifecycle.NeedImpossible(r.Archetype, r.Status) {
-		return nil, nil
+// tellNeedersInVain writes on each open item whose need on r has just become
+// impossible (an issue moved to OBSOLETE, or an item moved to DROPPED when
+// needed at a non-DROPPED status) that nothing will answer it: to the holder
+// and the desk. It is part of the move's transaction, so that a restart neither
+// loses nor repeats it. It also returns the needers left with zero open needs,
+// so pre-approved items can resume after commit.
+func (s Service) tellNeedersInVain(ctx context.Context, q *store.Queries, r *row, before string) ([]*toldComment, []string, error) {
+	if before == r.Status {
+		return nil, nil, nil
+	}
+	obsolete := r.Archetype == apigen.ArchetypeIssue.String() && r.Status == lifecycle.Obsolete
+	if !obsolete && r.Status != lifecycle.Dropped {
+		return nil, nil, nil
 	}
 	waiting, err := q.NeedersOf(ctx, []string{r.ID})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var out []*toldComment
+	var unblocked []string
+	var part string
+	if obsolete {
+		part = "issue " + s.nameOf(ctx, r.Entity) + " (it was made obsolete)"
+	} else {
+		part = strings.ToLower(r.Archetype) + " " + s.nameOf(ctx, r.Entity) + " (it was dropped)"
+	}
 	for _, w := range waiting {
+		if !lifecycle.NeedImpossible(r.Archetype, r.Status, w.Status) {
+			continue
+		}
 		e, err := q.GetEntity(ctx, w.EntityID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if closed(e) {
 			continue
 		}
-		said, err := s.writeToHolder(ctx, q, e, true, inVainText(e, "issue "+s.nameOf(ctx, r.Entity)+" (it was made obsolete)"))
+		all, err := needsOf(ctx, q, []string{e.ID})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
+		}
+		remainingOpen := openNeeds(all[e.ID])
+		said, err := s.writeToHolder(ctx, q, e, true, inVainText(e, remainingOpen, part))
+		if err != nil {
+			return nil, nil, err
 		}
 		out = append(out, said)
+		if remainingOpen == 0 && !slices.Contains(unblocked, e.ID) {
+			unblocked = append(unblocked, e.ID)
+		}
 	}
-	return out, nil
+	return out, unblocked, nil
 }

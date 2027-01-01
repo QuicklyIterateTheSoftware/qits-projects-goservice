@@ -6977,7 +6977,8 @@ paths:
       - description: "true: only the work an agent may take — an epic or a ticket\
           \ with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED\
           \ or VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION,\
-          \ with no unmet need. Excludes assignee and assigneeId."
+          \ with no open need (a need that can no longer be met does not hold it out).\
+          \ Excludes assignee and assigneeId."
         schema:
           type: boolean
         name: unassigned
@@ -8660,7 +8661,8 @@ paths:
       - description: "true: only the work an agent may take — an epic or a ticket\
           \ with no assignee, in REPORTED, READY_FOR_DEV, IMPLEMENTING, IMPLEMENTED\
           \ or VERIFYING, not blocked, tagged neither RESERVED_FOR_HUMAN nor CONDITION,\
-          \ with no unmet need. Excludes assignee and assigneeId."
+          \ with no open need (a need that can no longer be met does not hold it out).\
+          \ Excludes assignee and assigneeId."
         schema:
           type: boolean
         name: unassigned
@@ -12098,9 +12100,11 @@ x-qits-action-groups:
       met at FINALIZED), a branch ({\"repository\":\"qits-ci-service\",\"branch\":\"ticket/qits-12\"}, met when it
       is live) and a date ({\"at\":\"2026-12-25T11:34:00Z\"}, with its zone, met when it has passed). An
       item, a request or a branch may be of another project; name a branch's with \"project\". The queue gives out no item
-      at REFINED or READY_FOR_DEV whose needs are not all met. Its holder is told when the last one is
-      met. A need whose request was withdrawn or whose branch was dropped can no longer be met: it is shown
-      so, the holder and the desk are told, and it still holds the item. create and update write the whole
+      with an open need. Its holder is told when the last open one is
+      met. A need whose request was withdrawn or obsolete, whose branch was withdrawn or dropped, whose issue was
+      made OBSOLETE, or whose item was DROPPED (when needed at another status) can no longer be met: it is shown
+      so, the holder and the desk are told, and it no longer holds the item out of the queue (though it still
+      holds a VERIFIED release) so a worker can reassess it. create and update write the whole
       list, like tags."
     - "An item that waits for a person needs an issue: file the issue about the item first, then need it at
       RESOLVED. An issue made OBSOLETE can no longer be met."

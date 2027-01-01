@@ -780,7 +780,8 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 	hinted := map[string]bool{}
 	for _, w := range waiting {
 		m := byID[w.NeededEntityID]
-		if lifecycle.NeedReached(m.before, w.Status) && !lifecycle.NeedReached(m.r.Status, w.Status) {
+		if (lifecycle.NeedReached(m.before, w.Status) || lifecycle.NeedImpossible(m.r.Archetype, m.before, w.Status)) &&
+			!lifecycle.NeedReached(m.r.Status, w.Status) && !lifecycle.NeedImpossible(m.r.Archetype, m.r.Status, w.Status) {
 			// It is open again, so that the holder is told again.
 			if err := q.SetOutsideNeedsTold(ctx, store.SetOutsideNeedsToldParams{Ids: []string{w.EntityID}}); err != nil {
 				s.D.Log.Warn("a need that is open again was not noted", "item", w.EntityID, "error", err)
@@ -809,7 +810,7 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 			notes[w.EntityID] = append(notes[w.EntityID], renderQualified(s.slugOf(ctx, m.r.ProjectID), m.r.Number)+" was resolved by "+adminAgentLabel(*m.adminAgent)+
 				", not by a person. The reason is on its thread.")
 		}
-		if unmet(all[w.EntityID]) == 0 && !slices.Contains(released, w.EntityID) {
+		if openNeeds(all[w.EntityID]) == 0 && !slices.Contains(released, w.EntityID) {
 			released = append(released, w.EntityID)
 		}
 	}

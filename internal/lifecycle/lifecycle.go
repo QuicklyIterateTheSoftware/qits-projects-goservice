@@ -219,8 +219,12 @@ func NeedableAt(archetype string) []string {
 	return Lifecycle
 }
 
-// NeedImpossible: an item of archetype at current reaches wanted no more. Only an
-// issue ends so; a DROPPED item can be reopened.
-func NeedImpossible(archetype, current string) bool {
-	return archetype == apigen.ArchetypeIssue.String() && current == Obsolete
+// NeedImpossible: an item of archetype at current reaches wanted no more — an
+// OBSOLETE issue, or a DROPPED item needed at any other status than DROPPED.
+// Reopening a DROPPED item makes the need open (or met) again.
+func NeedImpossible(archetype, current, wanted string) bool {
+	if archetype == apigen.ArchetypeIssue.String() && current == Obsolete {
+		return true
+	}
+	return current == Dropped && wanted != "" && wanted != Dropped
 }
