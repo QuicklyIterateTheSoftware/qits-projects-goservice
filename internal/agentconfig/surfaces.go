@@ -54,12 +54,21 @@ func (s Service) Surfaces(ctx context.Context) ([]Configuration, error) {
 	return out, nil
 }
 
+// legacySurfaceAliases maps retired surface keys to their canonical key on
+// single-surface reads so older callers never break during rollout (qits-6153).
+var legacySurfaceAliases = map[string]string{
+	"project.ui-builder": agentdefaults.ProjectRefiner,
+}
+
 // Surface is one code-defined surface, resolved for the current work queue
 // mode; an unknown key answers the neutral default, never a 404.
 func (s Service) Surface(ctx context.Context, key string) (Configuration, error) {
 	key, err := requireSurfaceKey(key)
 	if err != nil {
 		return Configuration{}, err
+	}
+	if canonical, ok := legacySurfaceAliases[key]; ok {
+		key = canonical
 	}
 	queueOn, err := s.QueueOn(ctx)
 	if err != nil {

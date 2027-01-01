@@ -192,16 +192,27 @@ func TestTheOtherRoomsOfTheProject(t *testing.T) {
 
 func TestANamedAgentIsFollowed(t *testing.T) {
 	f := setup(t)
-	s := f.open("agent=ui-builder", f.admin)
-	if m := f.next(s); m.Kind != "agent" || m.ID != "ui-builder" || m.Row["agentName"] != "ui-builder" || m.Row["state"] != "STOPPED" {
+	s := f.open("agent=refiner", f.admin)
+	if m := f.next(s); m.Kind != "agent" || m.ID != "refiner" || m.Row["agentName"] != "refiner" || m.Row["state"] != "STOPPED" {
 		t.Fatal("the present state comes first", m)
 	}
 	if m := f.next(s); m.Kind != "ready" {
 		t.Fatal(m)
 	}
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
-	if m := f.next(s); m.ID != "ui-builder" || m.Row["state"] != "STARTING" {
+	// Legacy agent=ui-builder aliases to refiner (qits-6153).
+	alias := f.open("agent=ui-builder", f.admin)
+	if m := f.next(alias); m.Kind != "agent" || m.ID != "refiner" || m.Row["agentName"] != "refiner" || m.Row["state"] != "STOPPED" {
+		t.Fatal("alias receives refiner state", m)
+	}
+	if m := f.next(alias); m.Kind != "ready" {
 		t.Fatal(m)
+	}
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
+	if m := f.next(s); m.ID != "refiner" || m.Row["state"] != "STARTING" {
+		t.Fatal(m)
+	}
+	if m := f.next(alias); m.ID != "refiner" || m.Row["state"] != "STARTING" {
+		t.Fatal("alias receives updates", m)
 	}
 }
 
@@ -226,8 +237,8 @@ func TestWhoMayFollow(t *testing.T) {
 		{"bound, whatever its role", "refinement=alpha-1", boundAdmin, 403, "/refinements/alpha-1"},
 		{"no such item", "refinement=alpha-99", f.admin, 404, "/refinements/alpha-99"},
 		{"no such room", "refinement=99", f.admin, 404, "/refinements/99"},
-		{"an agent reads no named agent", "agent=ui-builder", agent, 403, "/projects/p-alpha/agents"},
-		{"a desk-admin of no project", "agent=ui-builder", noProject, 403, "/projects/p-qits/agents"},
+		{"an agent reads no named agent", "agent=refiner", agent, 403, "/projects/p-alpha/agents"},
+		{"a desk-admin of no project", "agent=refiner", noProject, 403, "/projects/p-qits/agents"},
 		{"no such agent", "agent=nobody", f.admin, 404, ""},
 		{"nothing named", "", f.admin, 400, ""},
 		{"both named", "agent=desk&refinement=alpha-1", f.admin, 400, ""},
@@ -246,7 +257,7 @@ func TestWhoMayFollow(t *testing.T) {
 	f.must(200, "GET", "/projects/p-alpha/agents", deskAdmin, nil)
 	f.open("refinement=alpha-1", boundToT)
 	f.open("refinement=alpha-1", agent)
-	f.open("agent=ui-builder", deskAdmin)
+	f.open("agent=refiner", deskAdmin)
 }
 
 // A deployment ends the stream at once, and then no other opens.

@@ -20,7 +20,7 @@ var wider = []string{caller.Admin, caller.AdminAgent, caller.System}
 // desk covers every project (caller.IsPlatformDesk), here and below. Java uses
 // it for reads too; the message speaks of writing either way. An
 // agent without the project claim passes nowhere here, nor does the platform's
-// UI builder outside its project: RequireRead, RequireComment, RequireCreate and
+// Refiner outside its project: RequireRead, RequireComment, RequireCreate and
 // Items.Allow let them do what they may.
 func RequireProject(c caller.Caller, projectID string) error {
 	bound := c.IsBoundAgent(wider...) || c.IsDesk()
@@ -35,7 +35,7 @@ func RequireProject(c caller.Caller, projectID string) error {
 
 // RequireRead: the caller reads what belongs to the project. An agent without
 // the project claim reads in every project (qits-5427), and so does the
-// platform's UI builder (caller.IsPlatformNamedAgent, qits-5404), here and in
+// platform's Refiner (caller.IsPlatformNamedAgent, qits-5404), here and in
 // the three below.
 func RequireRead(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
 

@@ -49,7 +49,7 @@ func TestOnlyHealthPassesTheGateAnonymously(t *testing.T) {
 
 func TestOriginPoliciesForCORS(t *testing.T) {
 	const domain = "example.test"
-	const startPath = "/projects/api/projects/qits/agents/ui-builder/start"
+	const startPath = "/projects/api/projects/qits/agents/refiner/start"
 
 	idp := testkit.NewIdp(t)
 	token := idp.Mint(t, "qits:admin")

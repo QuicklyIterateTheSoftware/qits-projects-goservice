@@ -63,7 +63,7 @@ type Caller struct {
 
 // PlatformProject is the slug of the platform's own project. The platform has
 // one delivery desk, that project's (owner ruling 2026-12-23, qits-5058), and
-// one UI builder, which runs beside it (qits-5404).
+// one Refiner, which runs beside it (qits-5404).
 const PlatformProject = "qits"
 
 type platformKey struct{}
@@ -216,7 +216,7 @@ func (c Caller) RefinedEntity() string {
 	return bound
 }
 
-// IsNamedAgent is a named agent's token, as the UI builder's.
+// IsNamedAgent is a named agent's token, as the Refiner's.
 func (c Caller) IsNamedAgent() bool { return c.Claim(ClaimContextKind) == namedAgentContextKind }
 
 var agentID = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -271,7 +271,7 @@ func (c Caller) IsPlatformDesk() bool {
 }
 
 // IsPlatformNamedAgent is true for a named agent beside the platform's desk, the
-// UI builder, which draws for every project (qits-5404): qits:agent without a
+// Refiner, which serves every project (qits-5404): qits:agent without a
 // wider role or a desk's, of the kind named-agent, whose project claim is the
 // platform's own project. It reads, comments and adds in every project; it
 // changes other projects' items no more than any agent of its project

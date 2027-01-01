@@ -16,24 +16,24 @@ func ago(d time.Duration) *time.Time {
 	return &t
 }
 
-// uiBuilder is the UI builder's state as the last statement has it; the desk
+// refiner is the Refiner's state as the last statement has it; the desk
 // is wanted in every one.
-func (f *fixture) uiBuilder(l *live) string {
+func (f *fixture) refiner(l *live) string {
 	f.t.Helper()
 	f.svc.Pass(bg)
 	got, _ := l.last()
 	if got["desk"].State != desk.Running {
 		f.t.Fatalf("the desk is stated %+v", got["desk"])
 	}
-	return got["ui-builder"].State
+	return got["refiner"].State
 }
 
-func (f *fixture) uiBuilderAskedFor(at *time.Time) {
+func (f *fixture) refinerAskedFor(at *time.Time) {
 	f.t.Helper()
-	f.sql("update named_agent set last_demand_at = $1 where name = 'ui-builder'", at)
+	f.sql("update named_agent set last_demand_at = $1 where name = 'refiner'", at)
 }
 
-func TestTheUIBuilderStopsAfterAnHourWithoutUse(t *testing.T) {
+func TestTheRefinerStopsAfterAnHourWithoutUse(t *testing.T) {
 	for name, c := range map[string]struct {
 		asked    time.Duration
 		activity string
@@ -53,37 +53,37 @@ func TestTheUIBuilderStopsAfterAnHourWithoutUse(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, l := moved(t)
-			f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+			f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 			l.activity, l.idle, l.unheard = c.activity, c.since, c.unheard
-			f.uiBuilderAskedFor(ago(c.asked))
-			if got := f.uiBuilder(l); got != c.want {
+			f.refinerAskedFor(ago(c.asked))
+			if got := f.refiner(l); got != c.want {
 				t.Fatalf("stated %s, want %s", got, c.want)
 			}
 		})
 	}
 }
 
-func TestAStoppedUIBuilderStaysSoUntilItIsUsed(t *testing.T) {
+func TestAStoppedRefinerStaysSoUntilItIsUsed(t *testing.T) {
 	f, l := moved(t)
-	l.sessions = map[string]string{"ui-builder": "its-session"}
-	start := func() { f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil) }
+	l.sessions = map[string]string{"refiner": "its-session"}
+	start := func() { f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil) }
 	stop := func() {
 		t.Helper()
 		l.activity, l.idle = "IDLE", ago(2*time.Hour)
-		f.uiBuilderAskedFor(ago(2 * time.Hour))
-		if got := f.uiBuilder(l); got != desk.Stopped {
+		f.refinerAskedFor(ago(2 * time.Hour))
+		if got := f.refiner(l); got != desk.Stopped {
 			t.Fatal(got)
 		}
 		// Stopped, it waits for nothing: that is no work.
 		l.activity, l.idle = "", nil
-		if got := f.uiBuilder(l); got != desk.Stopped {
+		if got := f.refiner(l); got != desk.Stopped {
 			t.Fatal("it started by itself: " + got)
 		}
 	}
 	started := func(how string) {
 		t.Helper()
 		got, _ := l.last()
-		if a := got["ui-builder"]; a.State != desk.Running || a.SessionID != "its-session" {
+		if a := got["refiner"]; a.State != desk.Running || a.SessionID != "its-session" {
 			t.Fatalf("%s: %+v", how, a)
 		}
 	}
@@ -92,9 +92,9 @@ func TestAStoppedUIBuilderStaysSoUntilItIsUsed(t *testing.T) {
 	start()
 	started("opened")
 	stop()
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/prompt", f.admin, map[string]string{"text": "draw"})
 	started("prompted")
-	if got := l.told["id-ui-builder"]; len(got) != 1 {
+	if got := l.told["id-refiner"]; len(got) != 1 {
 		t.Fatalf("told %v", got)
 	}
 	stop()
@@ -110,7 +110,7 @@ func (f *fixture) replaced(l *live) {
 	l.activity, l.idle = "IDLE", nil
 }
 
-func TestTheUIBuilderKeepsItsHourWhenItsContainerIsReplaced(t *testing.T) {
+func TestTheRefinerKeepsItsHourWhenItsContainerIsReplaced(t *testing.T) {
 	for name, c := range map[string]struct {
 		activity string
 		since    *time.Time
@@ -125,12 +125,12 @@ func TestTheUIBuilderKeepsItsHourWhenItsContainerIsReplaced(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f, l := moved(t)
-			f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+			f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 			f.sql("update runner_agent set last_active_at = null")
 			l.activity, l.idle = c.activity, c.since
 			f.replaced(l)
-			f.uiBuilderAskedFor(ago(c.asked))
-			if got := f.uiBuilder(l); got != c.want {
+			f.refinerAskedFor(ago(c.asked))
+			if got := f.refiner(l); got != c.want {
 				t.Fatalf("stated %s, want %s", got, c.want)
 			}
 		})
@@ -140,17 +140,17 @@ func TestTheUIBuilderKeepsItsHourWhenItsContainerIsReplaced(t *testing.T) {
 // Replaced again and again, the agent's hour does not begin anew.
 func TestAReplacedContainerIsNoUse(t *testing.T) {
 	f, l := moved(t)
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	l.activity, l.idle = "WAITING", ago(50*time.Minute)
 	f.replaced(l)
-	f.uiBuilderAskedFor(ago(5 * time.Hour))
+	f.refinerAskedFor(ago(5 * time.Hour))
 	for range 3 {
-		if got := f.uiBuilder(l); got != desk.Running {
+		if got := f.refiner(l); got != desk.Running {
 			t.Fatal(got)
 		}
 	}
 	f.sql("update runner_agent set last_active_at = last_active_at - interval '11 minutes'")
-	if got := f.uiBuilder(l); got != desk.Stopped {
+	if got := f.refiner(l); got != desk.Stopped {
 		t.Fatal(got)
 	}
 }
@@ -160,16 +160,16 @@ func TestAnAgentThatWaitsForItsContainerKeepsItsHour(t *testing.T) {
 	r := &queued{live: &live{}}
 	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	r.activity, r.idle = "WAITING", ago(5*time.Minute)
 	f.svc.Pass(bg)
-	f.uiBuilderAskedFor(ago(5 * time.Hour))
+	f.refinerAskedFor(ago(5 * time.Hour))
 	r.queued, r.activity, r.idle = true, "", nil
-	if got := f.uiBuilder(r.live); got != desk.Running {
+	if got := f.refiner(r.live); got != desk.Running {
 		t.Fatal(got)
 	}
 	f.sql("update runner_agent set last_active_at = last_active_at - interval '1 hour'")
-	if got := f.uiBuilder(r.live); got != desk.Stopped {
+	if got := f.refiner(r.live); got != desk.Stopped {
 		t.Fatal(got)
 	}
 }
@@ -195,8 +195,8 @@ func TestAgentsThatCannotBeReadAreNotStopped(t *testing.T) {
 	r := &unread{live: &live{}}
 	f := setup(t, elsewhere(r))
 	f.alwaysOn(true)
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
-	f.uiBuilderAskedFor(ago(2 * time.Hour))
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
+	f.refinerAskedFor(ago(2 * time.Hour))
 	r.idle, r.readErr = ago(2*time.Hour), errors.New("not reachable")
 	_, before := r.last()
 	f.svc.Pass(bg)
@@ -204,23 +204,23 @@ func TestAgentsThatCannotBeReadAreNotStopped(t *testing.T) {
 		t.Fatalf("stated %+v", got)
 	}
 	r.readErr = nil
-	if got := f.uiBuilder(r.live); got != desk.Stopped {
+	if got := f.refiner(r.live); got != desk.Stopped {
 		t.Fatal(got)
 	}
 }
 
-func TestTheUIBuildersIdleRuleTurnedOff(t *testing.T) {
+func TestTheRefinersIdleRuleTurnedOff(t *testing.T) {
 	f, l := moved(t)
-	f.env.Deps.Config.Desk.UIBuilderIdleTimeout = config.Never
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.env.Deps.Config.Desk.RefinerIdleTimeout = config.Never
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	l.idle = ago(50 * time.Hour)
-	f.uiBuilderAskedFor(ago(50 * time.Hour))
-	if got := f.uiBuilder(l); got != desk.Running {
+	f.refinerAskedFor(ago(50 * time.Hour))
+	if got := f.refiner(l); got != desk.Running {
 		t.Fatal(got)
 	}
 }
 
-// A room keeps its four hours, whatever the UI builder's are.
+// A room keeps its four hours, whatever the Refiner's are.
 func TestARoomKeepsItsFourHours(t *testing.T) {
 	f, l := moved(t)
 	f.room("e-1", 7, "REPORTED")

@@ -58,16 +58,16 @@ const (
 	EpicAutonomous = "epic.autonomous"
 	// TicketDispatch: nothing here starts an agent on it any more (qits-5425), but it is what
 	// qits-workspace-godaemon runs a session with when its start names no surface.
-	TicketDispatch   = "ticket.dispatch"
-	ProjectDelivery  = "project.delivery"
-	ProjectUIBuilder = "project.ui-builder"
-	ProjectAgent     = "project.agent"
+	TicketDispatch  = "ticket.dispatch"
+	ProjectDelivery = "project.delivery"
+	ProjectRefiner  = "project.refiner"
+	ProjectAgent    = "project.agent"
 )
 
 // Surfaces are the code-defined surfaces in listing order.
 func Surfaces() []string {
 	return []string{ProjectWork, EpicChat, EpicAgent, WorkspaceChat, WorkspaceAgent, EpicAutonomous, TicketDispatch,
-		ProjectDelivery, ProjectUIBuilder, ProjectAgent}
+		ProjectDelivery, ProjectRefiner, ProjectAgent}
 }
 
 // ServerQits is the one built-in MCP server: the qits CLI over MCP.
@@ -120,7 +120,7 @@ var (
 	composedRunBrief          = composedRunPrompt + "\n\n" + agentDeskBrief
 	deliveryDesk              = surfaceText("DELIVERY_DESK_PROMPT")
 	deliveryDeskQueued        = queued("AgentSurfaceDefaults", "DELIVERY_DESK_PROMPT")
-	uiBuilder                 = surfaceText("UI_BUILDER_PROMPT")
+	refiner                   = surfaceText("REFINER_PROMPT")
 	projectAgentPrompt        = surfaceText("PROJECT_AGENT_PROMPT")
 	projectAgentInitialPrompt = surfaceText("PROJECT_AGENT_INITIAL_PROMPT")
 )
@@ -166,8 +166,8 @@ func shipped(key string, queueOn bool) (Configuration, bool) {
 			prompt = deliveryDeskQueued
 		}
 		return surface(key, true, prompt, "", qits(false)), true
-	case ProjectUIBuilder:
-		return surface(key, true, uiBuilder, "", qits(false)), true
+	case ProjectRefiner:
+		return surface(key, true, refiner, "", qits(false)), true
 	case ProjectAgent:
 		c := surface(key, true, projectAgentPrompt, projectAgentInitialPrompt, qits(false))
 		c.DisabledPlugins = []string{

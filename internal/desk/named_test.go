@@ -26,7 +26,7 @@ func (f *fixture) agents() map[string]map[string]any {
 func (f *fixture) announced() []string {
 	var out []string
 	for _, row := range f.told.Rows() {
-		if row["agentName"] == "ui-builder" {
+		if row["agentName"] == "refiner" {
 			out = append(out, row["state"].(string))
 		}
 	}
@@ -47,13 +47,13 @@ func TestTheAgentsBeforeTheyRun(t *testing.T) {
 	f := setup(t)
 	f.follow()
 	got := f.agents()
-	if got["desk"]["state"] != "STOPPED" || got["desk"]["surface"] != "project.work" || got["ui-builder"]["state"] != "STOPPED" ||
-		got["ui-builder"]["surface"] != "project.ui-builder" {
+	if got["desk"]["state"] != "STOPPED" || got["desk"]["surface"] != "project.work" || got["refiner"]["state"] != "STOPPED" ||
+		got["refiner"]["surface"] != "project.refiner" {
 		t.Fatal(got)
 	}
-	// Starting the UI builder wants the desk and the agent: both read STARTING.
-	started := f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
-	if started["state"] != "STARTING" || started["name"] != "ui-builder" {
+	// Starting the Refiner wants the desk and the agent: both read STARTING.
+	started := f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
+	if started["state"] != "STARTING" || started["name"] != "refiner" {
 		t.Fatal(started)
 	}
 	if got := f.agents(); got["desk"]["state"] != "STARTING" {
@@ -65,7 +65,7 @@ func TestTheAgentsBeforeTheyRun(t *testing.T) {
 		t.Fatal(got)
 	}
 	// They have said nothing yet: the last answers are a 503.
-	for _, name := range []string{"desk", "ui-builder"} {
+	for _, name := range []string{"desk", "refiner"} {
 		code, body := f.call("GET", "/projects/p-qits/agents/"+name+"/last-answer", f.admin, nil)
 		if code != 503 || body["reason"] != "qits-workspaces has not started this agent yet." {
 			t.Fatal(name, code, body)
@@ -75,7 +75,7 @@ func TestTheAgentsBeforeTheyRun(t *testing.T) {
 
 func TestThePromptRefusals(t *testing.T) {
 	f := setup(t)
-	for _, path := range []string{"/front-desk/prompt", "/agents/desk/prompt", "/agents/ui-builder/prompt"} {
+	for _, path := range []string{"/front-desk/prompt", "/agents/desk/prompt", "/agents/refiner/prompt"} {
 		for _, body := range []any{map[string]any{"text": "  "}, map[string]any{}, nil} {
 			if code, out := f.call("POST", "/projects/p-qits"+path, f.admin, body); code != 400 || out["reason"] != "A prompt needs text." {
 				t.Fatal(path, body, code, out)
@@ -86,7 +86,7 @@ func TestThePromptRefusals(t *testing.T) {
 			t.Fatal(path, code, out)
 		}
 	}
-	unknown := "No named agent nobody (known: desk, ui-builder)."
+	unknown := "No named agent nobody (known: desk, refiner)."
 	for _, c := range []struct{ method, path string }{{"POST", "/prompt"}, {"POST", "/start"}, {"GET", "/last-answer"}} {
 		if code, out := f.call(c.method, "/projects/p-qits/agents/nobody"+c.path, f.admin, map[string]any{"text": "x"}); code != 404 ||
 			out["reason"] != unknown {
@@ -116,7 +116,7 @@ func TestThePromptRefusals(t *testing.T) {
 func TestTellingAgentStates(t *testing.T) {
 	f := setup(t)
 	f.follow()
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	waitFor(t, "told", func() bool { return f.last() == "STARTING" })
 	for _, e := range f.env.Bus.Snapshot() {
 		if e.Name == "NamedAgentStateChanged" {
@@ -130,12 +130,12 @@ func TestTellingAgentStates(t *testing.T) {
 func TestTheNamedAgentsTokens(t *testing.T) {
 	f := setup(t)
 	f.follow()
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	waitFor(t, "the agent is told starting", func() bool { return f.last() == "STARTING" })
 	f.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ('p-qits', 'desk', 'a-1', 's-desk'),
-		('p-qits', 'ui-builder', 'a-2', 's-agent'), ('p-qits', 'refinement-qits-7', 'a-3', 's-room')`)
+		('p-qits', 'refiner', 'a-2', 's-agent'), ('p-qits', 'refinement-qits-7', 'a-3', 's-room')`)
 	resolve := f.env.Deps.NamedAgents.Resolve
-	for subject, want := range map[string]string{"s-agent": "ui-builder", "s-desk": "desk"} {
+	for subject, want := range map[string]string{"s-agent": "refiner", "s-desk": "desk"} {
 		if got, ok := resolve(bg, "p-qits", subject); !ok || got != want {
 			t.Fatal(subject, got, ok)
 		}
@@ -146,7 +146,7 @@ func TestTheNamedAgentsTokens(t *testing.T) {
 		}
 	}
 	// In any project (qits-5427).
-	if got, ok := resolve(bg, "", "s-agent"); !ok || got != "ui-builder" {
+	if got, ok := resolve(bg, "", "s-agent"); !ok || got != "refiner" {
 		t.Fatal(got, ok)
 	}
 	for _, subject := range []string{"", "s-room", "tok-nobody"} {
@@ -192,7 +192,7 @@ func TestAnOlderReadingIsNotToldAfterANewer(t *testing.T) {
 	g.activity = "IDLE"
 	f := setup(t, elsewhere(g))
 	f.follow()
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	f.svc.Pass(bg)
 	f.svc.ObserveAgents()
 	waitFor(t, "the idle agent is told", func() bool { return f.last() == "IDLE" })
@@ -218,5 +218,33 @@ func TestAnOlderReadingIsNotToldAfterANewer(t *testing.T) {
 	time.Sleep(300 * time.Millisecond) // the page is told in time
 	if got := f.last(); got != "IDLE" {
 		t.Fatal("the older reading came last", f.announced())
+	}
+}
+
+// qits-6153: "ui-builder" stays accepted as a backward-compatible alias for
+// "refiner" across start, prompt, last-answer, and token resolution while the
+// listing advertises only canonical "refiner".
+func TestLegacyUIBuilderAliasesToRefiner(t *testing.T) {
+	f, l := moved(t)
+	started := f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	if started["name"] != "refiner" || started["surface"] != "project.refiner" || started["agentId"] != "id-refiner" {
+		t.Fatalf("start alias: %+v", started)
+	}
+	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/prompt", f.admin, map[string]string{"text": "refine"})
+	if got := l.told["id-refiner"]; len(got) != 1 || got[0] != "refine" {
+		t.Fatalf("prompt alias: %v", l.told)
+	}
+	ans := f.must(200, "GET", "/projects/p-qits/agents/ui-builder/last-answer", f.admin, nil)
+	if ans["text"] != "refiner said this" {
+		t.Fatalf("last-answer alias: %+v", ans)
+	}
+	listed := f.agents()
+	if _, legacy := listed["ui-builder"]; legacy || listed["refiner"] == nil {
+		t.Fatalf("list should contain only canonical refiner: %+v", listed)
+	}
+	// A legacy runner_agent row named ui-builder also resolves to canonical refiner.
+	f.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ('p-qits', 'ui-builder', 'a-legacy', 's-legacy')`)
+	if got, ok := f.env.Deps.NamedAgents.Resolve(bg, "p-qits", "s-legacy"); !ok || got != "refiner" {
+		t.Fatalf("resolve legacy runner_agent: %q %v", got, ok)
 	}
 }

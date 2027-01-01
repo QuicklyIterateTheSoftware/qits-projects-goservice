@@ -332,7 +332,7 @@ func (d *Deps) Named() NamedAgents {
 }
 
 // Desk is what the rest of the service tells and asks the platform's one front
-// desk, which runs the UI builder and the rooms of all projects too (qits-5404).
+// desk, which runs the Refiner and the rooms of all projects too (qits-5404).
 type Desk interface {
 	// RoomAgent is the agent at qits-workspaces that runs the refinement
 	// session of the item with this qualified id; nil when none does.

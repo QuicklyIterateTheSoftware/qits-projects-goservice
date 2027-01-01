@@ -109,7 +109,7 @@ func (s Service) qualifiedWorks(ctx context.Context, ids []string) map[string]st
 var agentAuthors = map[string]string{
 	"tok-desk-":            "desk",
 	"tok-agent-container-": "desk",
-	"tok-named-agent-":     "ui-builder",
+	"tok-named-agent-":     "refiner",
 }
 
 // agentOfToken is the name of the agent whose token the subject is; "" for

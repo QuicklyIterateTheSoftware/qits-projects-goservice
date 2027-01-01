@@ -216,7 +216,7 @@ func predates(live readAgents) bool {
 }
 
 // wantedAgents are the agents of the one statement: the desk, the rooms of all
-// projects and the UI builder, each with what its token is minted with. keys
+// projects and the Refiner, each with what its token is minted with. keys
 // are the keys of their sessions here, by the agent's name.
 func (s *Service) wantedAgents(ctx context.Context, p store.Project, row store.FrontDesk, done doneRooms, live readAgents) (out workspaces.ProjectAgents, keys map[string]string, err error) {
 	out.Agents, keys = []workspaces.ProjectAgent{}, map[string]string{}
@@ -291,7 +291,7 @@ func (s *Service) wantedAgents(ctx context.Context, p store.Project, row store.F
 	if err != nil {
 		return out, nil, err
 	}
-	idle := s.D.Config.Desk.UIBuilderIdle()
+	idle := s.D.Config.Desk.RefinerIdle()
 	for _, a := range agents {
 		if a.LastDemandAt == nil {
 			continue // a named agent is stated once it was asked for

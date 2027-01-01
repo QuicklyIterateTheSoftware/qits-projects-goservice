@@ -14,20 +14,25 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/store"
 )
 
-// Agent is a named agent the platform knows (Java NamedAgents). The UI
-// builder is stopped after an hour without use and starts again when it is
+// Agent is a named agent the platform knows (Java NamedAgents). The Refiner
+// is stopped after an hour without use and starts again when it is
 // asked for (qits-5412); the desk is kept.
 type Agent struct{ Name, Surface string }
 
 // The named agents.
 var (
 	DeskAgent = Agent{"desk", "project.work"}
-	UIBuilder = Agent{"ui-builder", "project.ui-builder"}
-	Agents    = []Agent{DeskAgent, UIBuilder}
+	Refiner   = Agent{"refiner", "project.refiner"}
+	Agents    = []Agent{DeskAgent, Refiner}
 )
 
-// findAgent is the named agent name names.
+// findAgent is the named agent name names. "ui-builder" is kept as a
+// backward-compatible alias for Refiner (qits-6153) so older clients,
+// live-stream subscriptions, and deployed consumer pacts never 404.
 func findAgent(name string) (Agent, bool) {
+	if name == "ui-builder" {
+		return Refiner, true
+	}
 	for _, a := range Agents {
 		if a.Name == name {
 			return a, true

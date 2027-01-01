@@ -11,7 +11,7 @@ var checksums = map[string]string{
 	"AgentSurfaceDefaults/PROJECT_AGENT_INITIAL_PROMPT.txt":    "8f15d70aa2388083d6d17338072d4d341365978a409f1097feb4f993fb5929de",
 	"AgentSurfaceDefaults/PROJECT_AGENT_PROMPT.txt":            "4c5410cb4cf3357748b109aaa1bed6d2e9f6cf31e7fcfebf983f77c8e40aad11",
 	"AgentSurfaceDefaults/PROJECT_TASK_PROMPT_BOOTSTRAP.txt":   "669aa8577879f162276e0989c8b733dd269dccdb18abe38162bcadaca18a8f7a",
-	"AgentSurfaceDefaults/UI_BUILDER_PROMPT.txt":               "3723992298175edef013be6506523dc7b7b404de37b09a4fce270af3c45faf13",
+	"AgentSurfaceDefaults/REFINER_PROMPT.txt":                  "fb404849cdcfac684f0cf55d9b0316a4096fd892c9b36c09e9d338b7b475a765",
 	"AgentSurfaceDefaults/WORKSPACE_TASK_PROMPT_BOOTSTRAP.txt": "6fcaaedf4a0fcf3749c0c7ede0b5d78a812c86ddd3a7f3b43d6200495b784553",
 	"DevelopmentGuideDefaults/ADHOC_ADMIN_GUIDE.txt":           "39b0007120aac7f2d829f9d82341d85db40c24c01df553d9e6713e0e7e23477f",
 	"DevelopmentGuideDefaults/ADHOC_GUIDE.txt":                 "6f4b4e19cbbf5958dd24aad9f8992b67f36d6afbc683df7fee8ffc979def3441",

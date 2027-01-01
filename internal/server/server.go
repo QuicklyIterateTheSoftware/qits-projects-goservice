@@ -103,7 +103,7 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	apigen.RegisterLiveController(ops, livestream.API{D: d, Rooms: refinement.Rooms{D: d}, Desk: deskAPI.Service}, gate, failed, wire)
 }
 
-// desks is the guard that also tells the platform's desk and UI builder from
+// desks is the guard that also tells the platform's desk and Refiner from
 // another project's (caller.IsPlatformDesk, caller.IsPlatformNamedAgent): behind
 // the role check of a desk's or a named agent's token it reads which project is
 // the platform's own. When that cannot be read, one with a project claim has its

@@ -87,8 +87,8 @@ func TestTheKeeperAsksOnceADay(t *testing.T) {
 		t.Fatal(got)
 	}
 	// Another one than the desk is asked nothing.
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
-	if agents, _ := l.last(); agents["ui-builder"].Name == "" || agents["ui-builder"].EndSession != nil {
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
+	if agents, _ := l.last(); agents["refiner"].Name == "" || agents["refiner"].EndSession != nil {
 		t.Fatalf("%+v", agents)
 	}
 }

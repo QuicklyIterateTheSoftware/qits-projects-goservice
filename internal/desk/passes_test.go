@@ -40,10 +40,10 @@ func TestWaitingCallersShareOnePass(t *testing.T) {
 	go func() { f.svc.Pass(bg); close(first) }()
 	<-r.asked
 
-	// While the first statement is on its way, five ask for the UI builder.
+	// While the first statement is on its way, five ask for the Refiner.
 	answered := make(chan error, 5)
 	for range 5 {
-		go func() { answered <- f.svc.StartAgent(bg, desk.UIBuilder) }()
+		go func() { answered <- f.svc.StartAgent(bg, desk.Refiner) }()
 	}
 	waitFor(t, "all five wait", func() bool { return f.svc.PassWaiters() == 5 })
 	r.through <- struct{}{}
@@ -60,7 +60,7 @@ func TestWaitingCallersShareOnePass(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if got, n := r.last(); n != 2 || got["ui-builder"].State != desk.Running {
+	if got, n := r.last(); n != 2 || got["refiner"].State != desk.Running {
 		t.Fatalf("stated %d times, last %+v", n, got)
 	}
 }

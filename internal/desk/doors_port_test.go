@@ -16,7 +16,7 @@ func TestTheDeskDoorsOfADeskAdminAndOfTheDesk(t *testing.T) {
 	doors := []struct{ method, path string }{
 		{"POST", "/front-desk/prompt"}, {"GET", "/front-desk/last-answer"}, {"GET", "/agents"},
 		{"POST", "/front-desk/conversation"}, {"GET", "/front-desk/conversation"}, {"DELETE", "/front-desk/conversation"},
-		{"POST", "/agents/ui-builder/start"}, {"POST", "/agents/ui-builder/prompt"}, {"GET", "/agents/ui-builder/last-answer"},
+		{"POST", "/agents/refiner/start"}, {"POST", "/agents/refiner/prompt"}, {"GET", "/agents/refiner/last-answer"},
 	}
 	for _, d := range doors {
 		if code, _ := f.call(d.method, "/projects/p-qits"+d.path, deskAdmin("p-beta"), map[string]any{"text": "hello"}); code != 403 {

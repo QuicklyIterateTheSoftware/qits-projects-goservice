@@ -94,9 +94,9 @@ func TestTheChoiceHoldsFromTheNextConversationOn(t *testing.T) {
 	// It stays after the change, and no other agent gets one.
 	l.session = "s-2"
 	f.svc.Pass(bg)
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/start", f.admin, nil)
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/start", f.admin, nil)
 	agents, _ := l.last()
-	if agents["desk"].Harness != "CLAUDE" || agents["ui-builder"].Name == "" || agents["ui-builder"].Harness != "" {
+	if agents["desk"].Harness != "CLAUDE" || agents["refiner"].Name == "" || agents["refiner"].Harness != "" {
 		t.Fatalf("%+v", agents)
 	}
 	for _, bad := range []any{"KIMI", "claude", 7} {

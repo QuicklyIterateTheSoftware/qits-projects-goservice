@@ -100,7 +100,7 @@ func agentNames() string {
 }
 
 // The doors below name a project, which must exist and be one the caller may
-// act in. The desk and the UI builder they reach are the platform's one of each
+// act in. The desk and the Refiner they reach are the platform's one of each
 // (qits-5404).
 
 func (s *Service) promptDesk(ctx context.Context, text string) Reply {

@@ -162,7 +162,7 @@ func TestTheStatementNamesItsAgentsReadably(t *testing.T) {
 		values ('e-1', 'p-qits', 'TICKET', 7, 'Export', 'e-1', 'p-qits', 'REPORTED', now(), now())`)
 	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at, last_demand_at) values ('p-qits', 'e-1', 'r', 'l', now(), now())`)
 	f.sql(`insert into refinement (project_id, entity_id, repository_id, label, created_at) values ('p-qits', 'e-gone', 'r', 'l', now())`)
-	f.sql(`insert into named_agent (project_id, name, surface, last_demand_at) values ('p-qits', 'ui-builder', 'project.ui-builder', now())
+	f.sql(`insert into named_agent (project_id, name, surface, last_demand_at) values ('p-qits', 'refiner', 'project.refiner', now())
 		on conflict (project_id, name) do update set last_demand_at = now()`)
 	f.svc.Pass(bg)
 	room, err := f.q.GetRefinementByEntity(bg, "e-1")
@@ -172,7 +172,7 @@ func TestTheStatementNamesItsAgentsReadably(t *testing.T) {
 	got, _ := r.last()
 	if len(got) != 3 || r.projects[0] != "qits" ||
 		got["desk"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindDelivery, Context: "qits"}) ||
-		got["ui-builder"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindNamedAgent, Context: "qits"}) ||
+		got["refiner"].Token != (workspaces.ProjectAgentToken{Kind: desk.KindNamedAgent, Context: "qits"}) ||
 		got["refinement-qits-7"].Token != (workspaces.ProjectAgentToken{Kind: refinement.TokenKind, Context: fmt.Sprint(room.ID), Entity: "qits-7"}) {
 		t.Fatalf("told %v: %+v", r.projects, got)
 	}

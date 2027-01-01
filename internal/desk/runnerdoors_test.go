@@ -222,9 +222,9 @@ func TestTheDoorsReachTheAgentsElsewhere(t *testing.T) {
 		!strings.HasSuffix(got[0], "\n\nhello") {
 		t.Fatalf("told %v", l.told)
 	}
-	// Asked for, the ui-builder is wanted, and told at once: qits-workspaces keeps it until it is up.
-	f.must(200, "POST", "/projects/p-qits/agents/ui-builder/prompt", f.admin, map[string]string{"text": "draw"})
-	if got := l.told["id-ui-builder"]; len(got) != 1 || got[0] != "draw" {
+	// Asked for, the Refiner is wanted, and told at once: qits-workspaces keeps it until it is up.
+	f.must(200, "POST", "/projects/p-qits/agents/refiner/prompt", f.admin, map[string]string{"text": "draw"})
+	if got := l.told["id-refiner"]; len(got) != 1 || got[0] != "draw" {
 		t.Fatalf("told %v", l.told)
 	}
 	if row := f.row(); row.Desired != desk.Running || !row.OnWorkspaces {
