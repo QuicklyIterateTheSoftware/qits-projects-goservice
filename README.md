@@ -608,8 +608,8 @@ is a row of `work_queue_setting` with who and when. Off, only who held an item i
   That sum is read of qits-workspaces only while the other signs are too old, and is remembered from pass to pass: the first reading counts as a
   sign, and one that fails is no silence. A worker with an open wait of its own is not silent;
   the page shows the wait (`waitsFor`, `waitsSince`). Silent is said once two passes in a row saw it. No worker is created while one is refused or has not run.
-- **Work of others:** an item with a branch `external/<id>` or `external/<id>-…`, in whatever status and repository and a
-  live branch too, is never given out; `heldUp` names the branch. One that was withdrawn or given up does not count.
+- **Work of others:** an item with an open branch `external/<id>` or `external/<id>-…`, in whatever status and repository,
+  is never given out; `heldUp` names the branch. One that is live, withdrawn, or given up does not count.
   qits-release is asked for each item every ten minutes, and again before it is given out. An item
   without an answer within ten seconds is held up alone; after three of them in a pass nothing more is given out in it, and `note` names the last one and the error.
 - **Nothing moves:** when items that can start wait for twelve hours and none was given out or finished meanwhile, `note` says

@@ -72,15 +72,25 @@ func (s Service) WithoutHolder(ctx context.Context) (Unheld, error) {
 func (s Service) withoutOpenExternal(ctx context.Context, p store.Project, items []store.Entity) ([]store.Entity, error) {
 	out := make([]store.Entity, 0, len(items))
 	for _, e := range items {
-		external, err := s.externalBranches(ctx, resolve.ItemIn(p, e).QualifiedID, e.ID)
+		open, err := s.openExternalBranches(ctx, resolve.ItemIn(p, e).QualifiedID, e.ID)
 		if err != nil {
 			return nil, err
 		}
-		if !slices.ContainsFunc(external, func(b app.ListedBranch) bool { return b.Row.Step != branchLive }) {
+		if len(open) == 0 {
 			out = append(out, e)
 		}
 	}
 	return out, nil
+}
+
+// openExternalBranches are the item's open external branches in the delivery
+// ledger: none that is live, withdrawn, or given up.
+func (s Service) openExternalBranches(ctx context.Context, qualifiedID, id string) ([]app.ListedBranch, error) {
+	external, err := s.externalBranches(ctx, qualifiedID, id)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(external, func(b app.ListedBranch) bool { return b.Row.Step == branchLive }), nil
 }
 
 // externalBranches are the item's external branches in the delivery ledger,

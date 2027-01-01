@@ -2198,46 +2198,99 @@ func TestTheDeskHearsOfOthersThatWait(t *testing.T) {
 	want(t, len(u.desk(late)), 1)
 }
 
-// An item with a branch external/<id> or external/<id>-…, a live one too and in
-// any project's repository, is of whoever works on it: it is never given out,
-// whatever its status (qits-5552).
+// An item with an open branch external/<id> or external/<id>-…, in any
+// project's repository, is of whoever works on it: it is never given out,
+// whatever its status (qits-5552). A live, withdrawn, or given-up branch does
+// not hold it (qits-6130).
 func TestTheQueueLeavesWorkOfOthersAlone(t *testing.T) {
 	for _, status := range []string{"REPORTED", "REFINED", "READY_FOR_DEV", "IMPLEMENTING"} {
-		for branch, steps := range map[string][]string{"external/alpha-1": {"PUSHED", "LIVE"}, "external/alpha-1-sign-in": {"LIVE", "RELEASED"}} {
-			for _, step := range steps {
-				u := queue(t, apigen.WorkQueueModeOn)
-				u.exec(`insert into project (id, name, slug, delivery_start_refined) values ('p-qits', 'qits', 'qits', true)`)
-				q := u.item("alpha", "Of others", "")
-				if status != "REPORTED" {
-					u.moved(status, q)
-				}
-				if status == "REFINED" || status == "IMPLEMENTING" { // only one that an agent had can start
-					u.h.AddAgent(workspaces.LiveAgent{Name: "red-fox-2", Kind: workspaces.KindWork})
-					u.give(q, "red-fox-2")
-					u.give(q, nil)
-				}
-				u.led.at(branch, step) // in a repository of beta
-				u.pass()
-				if u.held() != "" || u.named("next") != "" || u.heldUp(q) != "others work on it, on the branch "+branch+" in beta-b, so it is left to them" {
-					t.Errorf("%s, %s %s: %q %q %q", status, branch, step, u.held(), u.named("next"), u.heldUp(q))
-				}
-				// Without it the item is given out, so nothing else held it.
-				u.led.at(branch, "WITHDRAWN")
-				u.after(11 * time.Minute)
-				u.pass()
-				want(t, u.held(), "worker-1:1")
+		for _, tc := range []struct{ branch, open, clear string }{
+			{"external/alpha-1", "PUSHED", "LIVE"},
+			{"external/alpha-1-sign-in", "RELEASED", "WITHDRAWN"},
+		} {
+			u := queue(t, apigen.WorkQueueModeOn)
+			u.exec(`insert into project (id, name, slug, delivery_start_refined) values ('p-qits', 'qits', 'qits', true)`)
+			q := u.item("alpha", "Of others", "")
+			if status != "REPORTED" {
+				u.moved(status, q)
 			}
+			if status == "REFINED" || status == "IMPLEMENTING" { // only one that an agent had can start
+				u.h.AddAgent(workspaces.LiveAgent{Name: "red-fox-2", Kind: workspaces.KindWork})
+				u.give(q, "red-fox-2")
+				u.give(q, nil)
+			}
+			u.led.at(tc.branch, tc.open) // in a repository of beta
+			u.pass()
+			if u.held() != "" || u.named("next") != "" || u.heldUp(q) != "others work on it, on the branch "+tc.branch+" in beta-b, so it is left to them" {
+				t.Errorf("%s, %s %s: %q %q %q", status, tc.branch, tc.open, u.held(), u.named("next"), u.heldUp(q))
+			}
+			// Once it is live or withdrawn the item is given out, so nothing else held it.
+			u.led.at(tc.branch, tc.clear)
+			u.after(11 * time.Minute)
+			u.pass()
+			want(t, u.held(), "worker-1:1")
 		}
 	}
+	// An already-LIVE external branch does not hold the item initially either.
+	for _, branch := range []string{"external/alpha-1", "external/alpha-1-sign-in"} {
+		u := queue(t, apigen.WorkQueueModeOn)
+		q := u.item("alpha", "Already live", "")
+		u.led.at(branch, "LIVE")
+		u.pass()
+		want(t, u.heldUp(q), "")
+		want(t, u.held(), "worker-1:1")
+	}
+}
+
+// When an item has both a live and an open external branch, the open one still
+// holds it up and is the one named in the note.
+func TestMixedLiveAndOpenExternalBranchesHoldItemUp(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.item("alpha", "Mixed", "")
+	u.led.at("external/alpha-1", "LIVE")
+	u.led.at("external/alpha-1-followup", "PUSHED")
+	u.pass()
+	want(t, u.held(), "")
+	want(t, u.named("next"), "")
+	want(t, u.heldUp(q), "others work on it, on the branch external/alpha-1-followup in beta-b, so it is left to them")
+	u.led.at("external/alpha-1-followup", "LIVE")
+	u.after(11 * time.Minute)
+	u.pass()
+	want(t, u.heldUp(q), "")
+	want(t, u.held(), "worker-1:1")
+}
+
+// Before assigning an item, give() re-checks qits-release uncached: a LIVE
+// external branch does not block assignment, while an open one does.
+func TestGiveRecheckIgnoresLiveExternalBranch(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.tickets("alpha", 1)
+	u.pass()
+	u.runs()
+	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+	late := u.tickets("alpha", 2)
+	u.pass()
+	u.led.asked()
+	// Both are cached as clear; now add a LIVE branch on late[0] and an open one on late[1].
+	u.led.at("external/"+late[0], "LIVE")
+	u.led.at("external/"+late[1], "PUSHED")
+	u.sets(m{"perWorker": 10})
+	u.pass()
+	want(t, u.led.asked(), "external/"+late[0]+", external/"+late[1])
+	want(t, u.held(), "worker-1:2")
+	want(t, u.holderOf(late[0]), "worker-1")
+	want(t, u.heldUp(late[0]), "")
+	want(t, u.holderOf(late[1]), "")
+	want(t, u.heldUp(late[1]), "others work on it, on the branch external/"+late[1]+" in beta-b, so it is left to them")
 }
 
 // The number of an item is no beginning of a longer one, in either direction.
 func TestTheBranchOfALongerNumberIsOfAnotherItem(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	q := u.tickets("alpha", 12)
-	u.led.at("external/alpha-10-pact", "LIVE")
-	u.led.at("external/alpha-2", "LIVE")
-	u.led.at("ticket/alpha-3", "LIVE")
+	u.led.at("external/alpha-10-pact", "PUSHED")
+	u.led.at("external/alpha-2", "PUSHED")
+	u.led.at("ticket/alpha-3", "PUSHED")
 	u.pass()
 	want(t, u.named("heldUp"), "alpha-2 alpha-10")
 	want(t, u.held(), "worker-1:10")

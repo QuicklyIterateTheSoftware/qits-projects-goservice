@@ -569,11 +569,11 @@ func (p *queuePass) holdUp(r *row, why string) {
 	p.heldUp = append(p.heldUp, it)
 }
 
-// ofOthers is the reason to leave r to whoever works on it on a branch
-// external/<id> or external/<id>-…, in any project's repository and a live one
-// too, but none that was withdrawn or given up; "" for none. An answer of
-// qits-release counts for so long. Without one only r is left alone, until there
-// are too many of them in a pass.
+// ofOthers is the reason to leave r to whoever works on it on an open branch
+// external/<id> or external/<id>-…, in any project's repository: none that is
+// live, withdrawn, or given up; "" for none. An answer of qits-release counts
+// for so long. Without one only r is left alone, until there are too many of
+// them in a pass.
 func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) string {
 	if x, ok := p.memory.Others[r.ID]; ok && p.now.Sub(x.At) < counts {
 		return x.Why
@@ -583,7 +583,7 @@ func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) 
 	}
 	asked, cancel := context.WithTimeout(ctx, othersWithin)
 	defer cancel()
-	branches, err := p.s.externalBranches(asked, p.name(r), r.ID)
+	branches, err := p.s.openExternalBranches(asked, p.name(r), r.ID)
 	if err != nil {
 		var u *assignees.Unavailable
 		if errors.As(err, &u) { // its own text is about an assignee
