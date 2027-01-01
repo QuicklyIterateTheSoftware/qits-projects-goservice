@@ -26,10 +26,15 @@
   "createdAt": "2026-01-01T00:00:00Z",
   "updatedAt": "2026-01-01T00:00:00Z",
   "changedBy": null,
-  "blocked": false,
+  "blocked": true,
   "acceptanceCriteria": [
     "It does what it says."
   ],
+  "blockSource": "UNMET_NEEDS",
+  "blockSources": [
+    "UNMET_NEEDS"
+  ],
+  "blockReason": "Waiting on unmet needs: branch ticket/contract-9 in contract-00000001/contract-service at LIVE (now JOINED), the date 2099-01-01 09:00 UTC, release request contract-service-rr-4 at FINALIZED (now PENDING)",
   "tags": [],
   "needs": [
     {

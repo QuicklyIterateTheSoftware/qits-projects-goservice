@@ -274,6 +274,14 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 			return Item{}, err
 		}
 	}
+	var hadBlock blockState
+	if needs != nil && lifecycle.RunsPhases(cur.Archetype) {
+		prevNeeds, err := needsOf(ctx, s.q(), []string{cur.ID})
+		if err != nil {
+			return Item{}, err
+		}
+		hadBlock = blockOf(cur.Entity, s.D.Clock(), prevNeeds[cur.ID])
+	}
 	by := changedBy(c)
 	var written *row
 	if needs != nil && len(body) == 1 {
@@ -286,10 +294,20 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 	}
 	s.readStatedNeeds(ctx, written.ID, needs)
 	s.hint(cur.ProjectID, hints.Epics, hints.Tickets)
-	if written.Title != cur.Title && lifecycle.RunsPhases(written.Archetype) {
-		// A retitle tells the item's agent and its room (Java
-		// AgentEntitySignals.onRetitled).
-		s.signalTheAgent(ctx, written.Entity, s.D.Clock())
+	if lifecycle.RunsPhases(written.Archetype) {
+		now := s.D.Clock()
+		if written.Title != cur.Title {
+			// A retitle tells the item's agent and its room (Java
+			// AgentEntitySignals.onRetitled).
+			s.signalTheAgent(ctx, written.Entity, now)
+		} else if needs != nil {
+			if after, err := needsOf(ctx, s.q(), []string{written.ID}); err == nil {
+				b := blockOf(written.Entity, now, after[written.ID])
+				if hadBlock.blocked != b.blocked || deref(hadBlock.source) != deref(b.source) {
+					s.signalTheAgent(ctx, written.Entity, now)
+				}
+			}
+		}
 	}
 	if needs != nil {
 		// A needs write that leaves none unmet resumes the run they held
@@ -303,13 +321,13 @@ func (s Service) patchOnce(ctx context.Context, c caller.Caller, id string, raw 
 // its needs.
 func (s Service) answer(ctx context.Context, written, before *row) (Item, error) {
 	written.Parent, written.Position = before.Parent, before.Position
-	slug := s.slugOf(ctx, written.ProjectID)
-	it := written.wire(slug, s.D.Clock())
-	s.named(ctx, answer[Item]{written, &it})
 	needs, err := needsOf(ctx, s.q(), []string{written.ID})
 	if err != nil {
 		return Item{}, err
 	}
+	slug := s.slugOf(ctx, written.ProjectID)
+	it := written.wire(slug, s.D.Clock(), needs[written.ID])
+	s.named(ctx, answer[Item]{written, &it})
 	withNeeds(&it, needs[written.ID])
 	return it, nil
 }
@@ -778,6 +796,7 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 	var released []string
 	notes := map[string][]string{} // what the holder of a waiting item is told besides
 	hinted := map[string]bool{}
+	flipped := map[string]store.Entity{}
 	for _, w := range waiting {
 		m := byID[w.NeededEntityID]
 		if (lifecycle.NeedReached(m.before, w.Status) || lifecycle.NeedImpossible(m.r.Archetype, m.before, w.Status)) &&
@@ -796,7 +815,11 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 			hinted[waiter.ID] = true
 			s.hint(waiter.ProjectID, hints.TopicOf(waiter.Archetype))
 		}
-		if lifecycle.NeedReached(m.before, w.Status) || !lifecycle.NeedReached(m.r.Status, w.Status) {
+		wasMet, nowMet := lifecycle.NeedReached(m.before, w.Status), lifecycle.NeedReached(m.r.Status, w.Status)
+		if wasMet != nowMet {
+			flipped[waiter.ID] = waiter
+		}
+		if wasMet || !nowMet {
 			continue
 		}
 		all, _ := needsOf(ctx, q, []string{w.EntityID})
@@ -812,6 +835,31 @@ func (s Service) announceMet(ctx context.Context, rows []moved) {
 		}
 		if openNeeds(all[w.EntityID]) == 0 && !slices.Contains(released, w.EntityID) {
 			released = append(released, w.EntityID)
+		}
+	}
+	for _, id := range slices.Sorted(maps.Keys(flipped)) {
+		if _, movedItself := byID[id]; movedItself {
+			continue
+		}
+		waiter := flipped[id]
+		if closed(waiter) || !lifecycle.RunsPhases(waiter.Archetype) {
+			continue
+		}
+		all, err := needsOf(ctx, q, []string{id})
+		if err != nil {
+			continue
+		}
+		after := all[id]
+		before := make([]need, len(after))
+		copy(before, after)
+		for i, n := range before {
+			if m, ok := byID[n.id]; ok {
+				before[i].Met = lifecycle.NeedReached(m.before, n.Status)
+			}
+		}
+		wasB, curB := blockOf(waiter, now, before), blockOf(waiter, now, after)
+		if wasB.blocked != curB.blocked || deref(wasB.source) != deref(curB.source) {
+			s.signalTheAgent(ctx, waiter, now)
 		}
 	}
 	// The runs the met needs held resume (Java NeedsMetResume).

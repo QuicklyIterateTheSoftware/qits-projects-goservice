@@ -834,15 +834,23 @@ components:
           type: string
         blocked:
           type: boolean
-          description: "The effective block: an explicit block, or the agent session\
-            \ waiting for a person past the debounce"
+          description: "The effective block: an explicit block, the agent session\
+            \ waiting for a person past the debounce, or unmet needs on a non-closed\
+            \ item"
         blockSource:
           type: string
-          description: "EXPLICIT, AGENT_WAITING or BOTH; absent while not blocked"
+          description: "Primary block source: EXPLICIT, AGENT_WAITING, BOTH or UNMET_NEEDS;\
+            \ absent while not blocked"
+        blockSources:
+          type: array
+          description: "All active block sources (EXPLICIT, AGENT_WAITING, UNMET_NEEDS);\
+            \ absent while not blocked"
+          items:
+            type: string
         blockReason:
           type: string
           description: "The explicit block's stated reason, else the agent-waiting\
-            \ sentence; absent while not blocked"
+            \ sentence, else the unmet needs summary; absent while not blocked"
         blockedBy:
           type: string
           description: Who set the explicit block; absent otherwise
@@ -961,6 +969,10 @@ components:
           type: boolean
         blockSource:
           type: string
+        blockSources:
+          type: array
+          items:
+            type: string
         blockReason:
           type: string
         blockedBy:
@@ -2500,6 +2512,10 @@ components:
             type: string
         blockSource:
           type: string
+        blockSources:
+          type: array
+          items:
+            type: string
         blockReason:
           type: string
         blockedBy:

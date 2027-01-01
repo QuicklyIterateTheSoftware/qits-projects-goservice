@@ -212,37 +212,68 @@ const AgentWaitingReason = "The agent ended its turn with nothing in flight and 
 // block (Java qits.projects.agent-waiting.debounce, default 60 s).
 const AgentWaitingDebounce = 60 * time.Second
 
-// blockState is Java EntityBlockState: the explicit flag, or an agent that
-// waits for a person with nothing in flight, past the debounce.
+// blockState is Java EntityBlockState: the explicit flag, an agent that waits
+// for a person with nothing in flight past the debounce, or unmet needs on a
+// non-closed item.
 type blockState struct {
 	blocked                              bool
 	source, reason, blockedBy, waitingOn *string
+	sources                              []string
 }
 
-func blockOf(e store.Entity, now time.Time) blockState {
-	derived := e.AgentWaitingSince != nil && e.AgentWaitingOn == nil && !now.Before(e.AgentWaitingSince.Add(AgentWaitingDebounce))
-	str := func(s string) *string { return &s }
-	switch {
-	case e.Blocked && derived:
-		return blockState{true, str("BOTH"), e.BlockedReason, e.BlockedBy, e.AgentWaitingOn}
-	case e.Blocked:
-		return blockState{true, str("EXPLICIT"), e.BlockedReason, e.BlockedBy, e.AgentWaitingOn}
-	case derived:
-		return blockState{true, str("AGENT_WAITING"), str(AgentWaitingReason), nil, e.AgentWaitingOn}
+func blockOf(e store.Entity, now time.Time, needs []need) blockState {
+	if lifecycle.RunsNoPhase(e.Archetype) {
+		return blockState{}
 	}
-	return blockState{waitingOn: e.AgentWaitingOn}
+	explicit := e.Blocked
+	waiting := effectiveWait(e, now)
+	var unmetList []need
+	if !closed(e) {
+		for _, n := range needs {
+			if !n.Met {
+				unmetList = append(unmetList, n)
+			}
+		}
+	}
+	hasUnmet := len(unmetList) > 0
+	var sources []string
+	if explicit {
+		sources = append(sources, "EXPLICIT")
+	}
+	if waiting {
+		sources = append(sources, "AGENT_WAITING")
+	}
+	if hasUnmet {
+		sources = append(sources, "UNMET_NEEDS")
+	}
+	if len(sources) == 0 {
+		return blockState{waitingOn: e.AgentWaitingOn}
+	}
+	str := func(s string) *string { return &s }
+	var source, reason, blockedBy *string
+	switch {
+	case explicit && waiting:
+		source, reason, blockedBy = str("BOTH"), e.BlockedReason, e.BlockedBy
+	case explicit:
+		source, reason, blockedBy = str("EXPLICIT"), e.BlockedReason, e.BlockedBy
+	case waiting:
+		source, reason = str("AGENT_WAITING"), str(AgentWaitingReason)
+	default:
+		source, reason = str("UNMET_NEEDS"), str("Waiting on unmet needs: "+describeNeeds(unmetList))
+	}
+	return blockState{blocked: true, source: source, sources: sources, reason: reason, blockedBy: blockedBy, waitingOn: e.AgentWaitingOn}
 }
 
 // BlockSource is whether e is blocked at now and by what: EXPLICIT,
 // AGENT_WAITING or BOTH (Java EntityBlockState.of).
 func BlockSource(e store.Entity, now time.Time) (bool, *string) {
-	b := blockOf(e, now)
+	b := blockOf(e, now, nil)
 	return b.blocked, b.source
 }
 
 // wire is r on the wire; slug renders the qualified ids ("" leaves them
 // null).
-func (r *row) wire(slug string, now time.Time) Item {
+func (r *row) wire(slug string, now time.Time, needs []need) Item {
 	e := r.Entity
 	it := Item{
 		Archetype: enum.Of(apigen.ParseArchetype, e.Archetype), Number: e.Number,
@@ -263,8 +294,9 @@ func (r *row) wire(slug string, now time.Time) Item {
 		it.InspiredByQualifiedID = enum.Or(resolve.QualifiedIdea(slug, *r.InspiredNumber))
 	}
 	if !lifecycle.RunsNoPhase(e.Archetype) {
-		b := blockOf(e, now)
-		it.Blocked, it.BlockSource, it.BlockReason, it.BlockedBy, it.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
+		b := blockOf(e, now, needs)
+		it.Blocked, it.BlockSource, it.BlockSources, it.BlockReason, it.BlockedBy, it.WaitingOn =
+			&b.blocked, enum.Or(b.source), b.sources, enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
 	}
 	if lifecycle.SpecOf(e.Archetype).Permits(apigen.EntityPropertyAcceptanceCriteria) {
 		it.AcceptanceCriteria = enum.JSON(append([]string{}, r.Criteria...))
@@ -416,8 +448,9 @@ func (r *row) summary(slug string, now time.Time, needs []need) Summary {
 	}
 	s.ReturnedAt = returnedAt(e)
 	if !lifecycle.RunsNoPhase(e.Archetype) {
-		b := blockOf(e, now)
-		s.Blocked, s.BlockSource, s.BlockReason, s.BlockedBy, s.WaitingOn = &b.blocked, enum.Or(b.source), enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
+		b := blockOf(e, now, needs)
+		s.Blocked, s.BlockSource, s.BlockSources, s.BlockReason, s.BlockedBy, s.WaitingOn =
+			&b.blocked, enum.Or(b.source), b.sources, enum.Or(b.reason), enum.Or(b.blockedBy), enum.Or(b.waitingOn)
 	}
 	if r.Archetype == apigen.ArchetypeTicket.String() || r.Archetype == apigen.ArchetypeEpic.String() {
 		countExcerpt()

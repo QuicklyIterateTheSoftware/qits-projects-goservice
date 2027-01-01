@@ -86,7 +86,7 @@ func (s Service) children(ctx context.Context, parent store.Entity) ([]Item, err
 		if r == nil || r.Archetype != kind {
 			continue
 		}
-		it := r.wire(slug, now)
+		it := r.wire(slug, now, needs[id])
 		withNeeds(&it, needs[id])
 		out, of = append(out, it), append(of, r)
 	}
@@ -390,7 +390,7 @@ func isTakeable(r *row, now time.Time, needs []need) bool {
 	statuses := []string{lifecycle.Reported, lifecycle.ReadyForDev, lifecycle.Implementing, lifecycle.Implemented, lifecycle.Verifying}
 	return (r.Archetype == apigen.ArchetypeEpic.String() || r.Archetype == apigen.ArchetypeTicket.String()) &&
 		strings.TrimSpace(deref(r.Assignee)) == "" && slices.Contains(statuses, r.Status) &&
-		(lifecycle.RunsNoPhase(r.Archetype) || !blockOf(r.Entity, now).blocked) &&
+		(lifecycle.RunsNoPhase(r.Archetype) || !blockOf(r.Entity, now, nil).blocked) &&
 		!hasTag(r.Tags, apigen.WorkTagReservedForHuman.String()) && !hasTag(r.Tags, apigen.WorkTagCondition.String()) &&
 		openNeeds(needs) == 0
 }

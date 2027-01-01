@@ -107,7 +107,7 @@ type Signal struct {
 	// WorkID and QualifiedID are the item's, as Item has them.
 	WorkID, QualifiedID, Title, Status string
 	Blocked                            bool
-	// BlockSource is EXPLICIT, AGENT_WAITING or BOTH; nil when not blocked.
+	// BlockSource is EXPLICIT, AGENT_WAITING, BOTH or UNMET_NEEDS; nil when not blocked.
 	BlockSource *string
 	// BlockedBy is who set the explicit block; sent only with one.
 	BlockedBy *string

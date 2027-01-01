@@ -215,7 +215,7 @@ func TestBlocked(t *testing.T) {
 
 	f.env.Bus.Reset()
 	code, raw := f.env.Call(t, "POST", api+"/work/"+tq+"/blocked", f.admin, map[string]any{"blocked": true, "reason": " Waiting for the database team. "})
-	if code != 200 || string(raw) != `{"block":{"qualifiedId":"`+tq+`","archetype":"TICKET","status":"REPORTED","blocked":true,"blockSource":"EXPLICIT","blockReason":"Waiting for the database team.","blockedBy":"dev"}}`+"\n" {
+	if code != 200 || string(raw) != `{"block":{"qualifiedId":"`+tq+`","archetype":"TICKET","status":"REPORTED","blocked":true,"blockSource":"EXPLICIT","blockSources":["EXPLICIT"],"blockReason":"Waiting for the database team.","blockedBy":"dev"}}`+"\n" {
 		t.Fatalf("block: %d %s", code, raw)
 	}
 	if names := strings.Join(f.env.Bus.Names(), ","); names != "EntityBlockChanged" {

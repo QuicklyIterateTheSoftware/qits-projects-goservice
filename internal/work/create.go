@@ -416,7 +416,15 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		return Item{}, err
 	}
 	s.hint(made.ProjectID, hints.TopicOf(archetype))
-	it := made.wire(s.slugOf(ctx, made.ProjectID), s.D.Clock())
+	var itemNeeds []need
+	if len(needs) > 0 {
+		all, err := needsOf(ctx, s.q(), []string{made.ID})
+		if err != nil {
+			return Item{}, err
+		}
+		itemNeeds = all[made.ID]
+	}
+	it := made.wire(s.slugOf(ctx, made.ProjectID), s.D.Clock(), itemNeeds)
 	s.named(ctx, answer[Item]{made, &it})
 	return it, nil
 }

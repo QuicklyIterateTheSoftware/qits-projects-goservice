@@ -645,6 +645,9 @@ func (s Service) settle(ctx context.Context, id string, read map[string]reading,
 	for _, r := range met {
 		s.publishMet(ctx, e, r, allMet, now)
 	}
+	if len(met) > 0 && allMet && lifecycle.RunsPhases(e.Archetype) && !blockOf(e, now, nil).blocked {
+		s.signalTheAgent(ctx, e, now)
+	}
 	if noOpen && (len(met) > 0 || len(ended) > 0) {
 		s.resumeHeld(ctx, id, platform)
 	}

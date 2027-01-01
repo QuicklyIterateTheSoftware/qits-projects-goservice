@@ -51,26 +51,43 @@ func TestExcerpt(t *testing.T) {
 func TestBlockOf(t *testing.T) {
 	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
 	long, short := now.Add(-2*time.Minute), now.Add(-time.Second)
-	reason, on := "held", "ci"
+	reason, by, on := "held", "dev", "ci"
+	openNeed := needRef("n1", "DONE", "Dep", "TICKET", "REPORTED", 7, "alpha")
+	metNeed := needRef("n2", "REFINED", "Met", "TICKET", "REFINED", 8, "alpha")
+	impNeed := needRef("n3", "DONE", "Dropped", "TICKET", "DROPPED", 9, "alpha")
 	cases := []struct {
-		e      store.Entity
-		source string
+		name      string
+		e         store.Entity
+		needs     []need
+		source    string
+		sources   string
+		reason    string
+		blockedBy string
 	}{
-		{store.Entity{}, ""},
-		{store.Entity{Blocked: true, BlockedReason: &reason}, "EXPLICIT"},
-		{store.Entity{AgentWaitingSince: &long}, "AGENT_WAITING"},
-		{store.Entity{AgentWaitingSince: &short}, ""},
-		{store.Entity{AgentWaitingSince: &long, AgentWaitingOn: &on}, ""},
-		{store.Entity{Blocked: true, AgentWaitingSince: &long}, "BOTH"},
+		{"none", store.Entity{}, nil, "", "", "", ""},
+		{"explicit", store.Entity{Blocked: true, BlockedReason: &reason, BlockedBy: &by}, nil, "EXPLICIT", "EXPLICIT", "held", "dev"},
+		{"agent_waiting", store.Entity{AgentWaitingSince: &long}, nil, "AGENT_WAITING", "AGENT_WAITING", AgentWaitingReason, ""},
+		{"debounce", store.Entity{AgentWaitingSince: &short}, nil, "", "", "", ""},
+		{"waiting_on_named", store.Entity{AgentWaitingSince: &long, AgentWaitingOn: &on}, nil, "", "", "", ""},
+		{"both", store.Entity{Blocked: true, BlockedReason: &reason, BlockedBy: &by, AgentWaitingSince: &long}, nil, "BOTH", "EXPLICIT,AGENT_WAITING", "held", "dev"},
+		{"unmet_open", store.Entity{Archetype: "TICKET", Status: "REPORTED"}, []need{openNeed}, "UNMET_NEEDS", "UNMET_NEEDS", "Waiting on unmet needs: alpha-7 at DONE (now REPORTED)", ""},
+		{"unmet_impossible", store.Entity{Archetype: "TICKET", Status: "REFINED"}, []need{impNeed}, "UNMET_NEEDS", "UNMET_NEEDS", "Waiting on unmet needs: alpha-9 at DONE (it can no longer be met: the ticket was dropped)", ""},
+		{"met_only", store.Entity{Archetype: "TICKET", Status: "REPORTED"}, []need{metNeed}, "", "", "", ""},
+		{"met_and_open", store.Entity{Archetype: "TICKET", Status: "REPORTED"}, []need{metNeed, openNeed}, "UNMET_NEEDS", "UNMET_NEEDS", "Waiting on unmet needs: alpha-7 at DONE (now REPORTED)", ""},
+		{"closed_done", store.Entity{Archetype: "TICKET", Status: "DONE"}, []need{openNeed}, "", "", "", ""},
+		{"closed_dropped", store.Entity{Archetype: "TICKET", Status: "DROPPED"}, []need{openNeed}, "", "", "", ""},
+		{"explicit_and_unmet", store.Entity{Archetype: "TICKET", Status: "REPORTED", Blocked: true, BlockedReason: &reason, BlockedBy: &by}, []need{openNeed}, "EXPLICIT", "EXPLICIT,UNMET_NEEDS", "held", "dev"},
+		{"waiting_and_unmet", store.Entity{Archetype: "TICKET", Status: "IMPLEMENTING", AgentWaitingSince: &long}, []need{openNeed}, "AGENT_WAITING", "AGENT_WAITING,UNMET_NEEDS", AgentWaitingReason, ""},
+		{"all_three", store.Entity{Archetype: "TICKET", Status: "IMPLEMENTING", Blocked: true, BlockedReason: &reason, BlockedBy: &by, AgentWaitingSince: &long}, []need{openNeed}, "BOTH", "EXPLICIT,AGENT_WAITING,UNMET_NEEDS", "held", "dev"},
+		{"feature_unblockable", store.Entity{Archetype: "FEATURE", Status: "REPORTED", Blocked: true}, []need{openNeed}, "", "", "", ""},
+		{"task_unblockable", store.Entity{Archetype: "TASK", Status: "REPORTED"}, []need{openNeed}, "", "", "", ""},
+		{"issue_unblockable", store.Entity{Archetype: "ISSUE", Status: "OPEN"}, []need{openNeed}, "", "", "", ""},
 	}
-	for i, c := range cases {
-		b := blockOf(c.e, now)
-		if deref(b.source) != c.source || b.blocked != (c.source != "") {
-			t.Errorf("%d: %+v", i, b)
+	for _, c := range cases {
+		b := blockOf(c.e, now, c.needs)
+		if deref(b.source) != c.source || b.blocked != (c.source != "") || strings.Join(b.sources, ",") != c.sources || deref(b.reason) != c.reason || deref(b.blockedBy) != c.blockedBy {
+			t.Errorf("%s: got blocked=%v source=%q sources=%v reason=%q blockedBy=%q", c.name, b.blocked, deref(b.source), b.sources, deref(b.reason), deref(b.blockedBy))
 		}
-	}
-	if b := blockOf(cases[2].e, now); deref(b.reason) != AgentWaitingReason {
-		t.Fatalf("reason: %v", b.reason)
 	}
 }
 
