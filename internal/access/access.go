@@ -18,7 +18,7 @@ var wider = []string{caller.Admin, caller.AdminAgent, caller.System}
 // RequireProject: an agent or the desk bound to a project reaches only its
 // own project's rows (Java EntitiesAgentAccess.requireProject). The platform's
 // desk covers every project (caller.IsPlatformDesk), here and below. Java uses
-// it for reads too (pitches); the message speaks of writing either way. An
+// it for reads too; the message speaks of writing either way. An
 // agent without the project claim passes nowhere here, nor does the platform's
 // UI builder outside its project: RequireRead, RequireComment, RequireCreate and
 // Items.Allow let them do what they may.
@@ -44,7 +44,7 @@ func RequireRead(c caller.Caller, projectID string) error { return requireAnywhe
 func RequireComment(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
 
 // RequireCreate: the caller adds something of its own to the project: an item
-// below no parent, an image, a pitch. An agent without the project claim does
+// below no parent or an image. An agent without the project claim does
 // in every project.
 func RequireCreate(c caller.Caller, projectID string) error { return requireAnywhere(c, projectID) }
 

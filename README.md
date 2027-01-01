@@ -22,7 +22,7 @@ from `docs/openapi.yml`, see "The generated API".
 |---|---|---|
 | `/projects/api/projects…` (without repositories), project events, `/guide` | 9 | qits-3390, served |
 | `/work…`, `/projects/{project}/work…` | 24 | qits-3391, served |
-| `/ideas…`, `/pitches…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 22 | qits-3392, served |
+| `/ideas…`, `/work/{qualifiedId}/dossier…`, `…/dossier-assets…` | 16 | qits-3392, served |
 | refinement rooms, designs, prompt drafts and attachments, room events | 23 | qits-3393, served |
 | `/agent-surfaces`, `/agent-mcp-catalog`, `/agent-capabilities`, `/agent-configuration` | 13 | qits-3394, served |
 | front desk, desk triggers, named agents, `/pins` | 8 | qits-3395, served |
@@ -59,9 +59,6 @@ qualified id: `https://projects.qits.<domain>/projects/api/work/qits-100/dossier
 escapes its label as the image store's does. Pages stored before hold `/epics/<epicId>/dossier-assets/<assetId>/content`,
 which no route serves; they are not rewritten, and a page references its figures in both forms, with
 or without a host. `work dossier assets` lists the served address of each.
-
-A pitch's agent is a named agent of the project, or the platform's UI builder: `app.Deps.NamedAgents` (the desk's resolver)
-names the agent a token subject belongs to, from what qits-workspaces said of its agents.
 
 The repository writes are a third seam, `app.Deps.Repositories`: `internal/repostub` answers the
 wrapper row as created, without creating it, and deletes nothing. Each call logs a warning. The
@@ -481,13 +478,10 @@ their fields are the structs of `internal/events`:
 | `parentId` | `parentQualifiedId` | `EntityTransitioned` |
 | `neededEntityId` | `neededQualifiedId` | `WorkNeedMet` |
 | `neededBy` | `neededByQualifiedIds`, in the same order | `EntityAssigned`, `EntityBlockChanged`, `EntityCommented`, `EntityTransitioned` |
-| `repositoryId` | `repositoryName`, the name at the time | `PitchChanged` |
 
 In every other event `projectId` is itself the slug (the id when the slug cannot be read). A readable
 id the service does not know is left out, never sent empty. The fields qits-4970 added are absent in
-older events: `qualifiedId` of the idea events, `rootQualifiedId`, `neededByQualifiedIds` and
-`repositoryName`. A `PitchChanged` of `VERSION_ADDED` has no `repositoryName`: that write does not read
-the repository, and an event never asks the git host.
+older events: `qualifiedId` of the idea events, `rootQualifiedId`, and `neededByQualifiedIds`.
 
 ## Assignees
 
@@ -932,7 +926,7 @@ minutes, is the floor under all of it: it closes what an event or a restart lost
     `agent` and `agent_id` differ gets nothing of this. Other kinds hold no item by an id.
   - It **schedules** an item it holds as an agent of the item's project does: an ad-hoc agent always, a
     project agent while the item's project sets `start_refined`.
-  - A `named-agent` is known by its token's subject in every project and pitches in every project.
+  - A `named-agent` is known by its token's subject in every project.
 - **An admin agent** (`qits:admin-agent`) is the equal of a person with `qits:admin` (owner, 2026-12-27, qits-5558;
   `mover.adminAgent`): it schedules any item, its own too, closes a parent or a condition to DONE, settles and edits
   issues, gives up branches and deletes images, in every project. Every record names it by its token's subject, as it
@@ -943,8 +937,7 @@ minutes, is the floor under all of it: it closes what an event or a restart lost
 - **The platform's UI builder** (qits-5404) works on the screens of every project with a token whose `project` claim
   is the id of `qits` (`caller.IsPlatformNamedAgent`): `qits:agent` without a wider role and without
   `qits:desk` and `qits:desk-admin`, of the `context_kind` `named-agent`. In every project it reads, comments, adds
-  images and creates items below no parent, and it lists, makes, versions and archives its pitches as
-  `ui-builder`. It changes the items of its own project only. While the project `qits` cannot be read, it
+  images and creates items below no parent. It changes the items of its own project only. While the project `qits` cannot be read, it
   has the rights of its own project only, as a named agent of any other project always has.
 
 ## Direct ingress (qits-3260)
@@ -1089,12 +1082,12 @@ also touch repositories.
 | DevelopmentGuideController | GET | `/projects/api/guide/variants` | listDevelopmentGuideVariants | admin, admin-agent, desk-admin, desk, agent | here, qits-3390 |
 | GcController | POST | `/projects/api/gc/tags` | collectTags | admin, admin-agent, system | githost (qits-3368) |
 | PinsController | GET | `/projects/api/pins` | listLaunchPins | admin, admin-agent, desk-admin, system, agent | here, qits-3395 |
-| PitchController | GET | `/projects/api/pitches` | listPitches | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
-| PitchController | GET | `/projects/api/pitches/{id}` | getPitch | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
-| PitchController | GET | `/projects/api/pitches/{id}/versions/{number}` | getPitchVersion | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
-| PitchController | POST | `/projects/api/pitches` | createPitch | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
-| PitchController | POST | `/projects/api/pitches/{id}/versions` | addPitchVersion | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
-| PitchController | POST | `/projects/api/pitches/{id}/archive` | archivePitch | admin, admin-agent, desk-admin, desk, agent, system | here, qits-3392 |
+| PitchController | GET | `/projects/api/pitches` | listPitches | admin, admin-agent, desk-admin, desk, agent, system | retired (qits-6096) |
+| PitchController | GET | `/projects/api/pitches/{id}` | getPitch | admin, admin-agent, desk-admin, desk, agent, system | retired (qits-6096) |
+| PitchController | GET | `/projects/api/pitches/{id}/versions/{number}` | getPitchVersion | admin, admin-agent, desk-admin, desk, agent, system | retired (qits-6096) |
+| PitchController | POST | `/projects/api/pitches` | createPitch | admin, admin-agent, desk-admin, desk, agent, system | retired (qits-6096) |
+| PitchController | POST | `/projects/api/pitches/{id}/versions` | addPitchVersion | admin, admin-agent, desk-admin, desk, agent, system | retired (qits-6096) |
+| PitchController | POST | `/projects/api/pitches/{id}/archive` | archivePitch | admin, admin-agent, desk-admin, desk, agent, system | retired (qits-6096) |
 | ProjectAgentsController | GET | `/projects/api/projects/{projectId}/agents` | listAgents | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/prompt` | promptAgent | admin, admin-agent, desk-admin | here, qits-3395 |
 | ProjectAgentsController | POST | `/projects/api/projects/{projectId}/agents/{name}/start` | startAgent | admin, admin-agent, desk-admin | here, qits-3395 |

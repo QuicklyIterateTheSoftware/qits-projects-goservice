@@ -762,30 +762,6 @@ var stateSetups = map[string]stateSetup{
 	"no-refinement-with-the-given-id": func(testing.TB, *backend, string) seeded {
 		return seeded{params: params("refinementId", "987654321")}
 	},
-	"a-project-with-a-pitch": func(t testing.TB, b *backend, state string) seeded {
-		// The named agent is one qits-workspaces runs, with a token subject of its own; its bearer is a qits:agent token with the project's claim, which is all a named
-		// agent's token is.
-		tok := token()
-		p := b.contract(tok, state)
-		repo := b.repo(p, "contract-app", "FRONTEND")
-		subject := "tok-ui-builder-" + tok
-		b.sql(`insert into runner_agent (project_id, name, agent_id, token_subject) values ($1, 'ui-builder', 'agent-ui-builder', $2)`,
-			p.id, subject)
-		bearer := b.env.Idp.MintClaims(t, map[string]any{"sub": subject, "project": p.id}, "qits:agent")
-		b.bearers["ui-builder"] = bearer
-		live := b.call("ui-builder", "POST", "/pitches", map[string]any{"project": p.id, "repository": repo, "route": "/work",
-			"screenshot": "work/board-desktop-light.html", "kind": "DATA", "viewport": "DESKTOP", "colorScheme": "LIGHT",
-			"manifestVersion": "2026.1113.1", "title": "A calmer board header", "note": "The banner folds into the toolbar.",
-			"html": "<main><h1>Board</h1></main>", "versionNote": "First cut"})["id"].(string)
-		b.call("ui-builder", "POST", "/pitches/"+live+"/versions", map[string]any{
-			"html": "<main><h1>Board</h1><nav>Filters</nav></main>", "note": "Filters beside the title"})
-		archived := b.call("ui-builder", "POST", "/pitches", map[string]any{"project": p.id, "repository": repo, "route": "/work",
-			"screenshot": "work/board-phone.html", "kind": "NO_DATA", "viewport": "PHONE", "manifestVersion": "2026.1113.1",
-			"title": "An empty board that explains itself", "html": "<main><p>Nothing yet</p></main>"})["id"].(string)
-		b.call("ui-builder", "POST", "/pitches/"+archived+"/archive", nil)
-		return seeded{params("projectId", p.id, "repositoryId", repo, "pitchId", live, "archivedPitchId", archived,
-			"authorization", "Bearer "+bearer), []string{tok}}
-	},
 	"a-project-with-three-ideas-one-with-a-priority": func(t testing.TB, b *backend, state string) seeded {
 		tok := token()
 		p := b.contract(tok, state)

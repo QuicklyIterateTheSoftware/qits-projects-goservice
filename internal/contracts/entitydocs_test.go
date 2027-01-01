@@ -49,12 +49,12 @@ var entityDocs = entitydocs.Options{
 		"orphaned_work":      entitydocs.Domain("listOrphanedWork", "listAllOrphanedWork"),
 		"orphaned_work_issue": entitydocs.Technical("The one open issue of each project about its orphaned work, " +
 			"so that there is never a second; the issue itself is a work item"),
-		// ideas and pitches
+		// ideas (legacy pitches retired by qits-6096; tables retained for existing data and rollback safety)
 		"idea": entitydocs.Domain("listIdeas", "getIdea", "createIdea", "patchIdea", "archiveIdea", "unarchiveIdea"),
 		"idea_number_sequence": entitydocs.Technical("The next number of each project's idea logical ids; " +
 			"an idea's qualifiedId shows the number it took"),
-		"pitch":         entitydocs.Domain("listPitches", "getPitch", "createPitch", "archivePitch"),
-		"pitch_version": entitydocs.Domain("getPitch", "getPitchVersion", "addPitchVersion"),
+		"pitch":         entitydocs.Technical("Retired legacy UI Builder pitches (qits-6096); table retained for existing data and rollback safety"),
+		"pitch_version": entitydocs.Technical("Retired legacy UI Builder pitch versions (qits-6096); table retained for existing data and rollback safety"),
 		// dossiers
 		"dossier_page": entitydocs.Domain("listWorkDossier", "getWorkDossierPage", "createWorkDossierPage",
 			"putWorkDossierPage", "moveWorkDossierPage", "deleteWorkDossierPage"),

@@ -7,13 +7,12 @@
 //
 // A payload names a thing by its readable id beside its technical one
 // (qits-4970): slug, qualifiedId, rootQualifiedId, parentQualifiedId,
-// neededQualifiedId, neededByQualifiedIds, repositoryName. Such a field is
+// neededQualifiedId, neededByQualifiedIds. Such a field is
 // left out when the service does not know it, never sent empty, and is absent
 // in older events: a reader lives with its absence. A slug and a qualified id
-// never change; repositoryName is the name at the time of the event. In the
-// work, idea, pitch, refinement room and named agent events projectId is
-// itself the project's slug (its id when the slug cannot be read), so they
-// carry no projectSlug.
+// never change. In the work, idea, refinement room and named agent events
+// projectId is itself the project's slug (its id when the slug cannot be read),
+// so they carry no projectSlug.
 package events
 
 import (
@@ -50,7 +49,6 @@ var Keeps = map[string]eventstream.Keep{
 	NameIdeaUpdated:        month,
 	NameIdeaArchived:       month,
 	NameIdeaUnarchived:     month,
-	NamePitchChanged:       month,
 }
 
 var month = eventstream.KeepDays(30)
@@ -432,26 +430,4 @@ type IdeaChanged struct {
 	ChangedBy     *string `json:"changedBy"`
 	ChangedByName *string `json:"changedByName"`
 	ChangedAt     string  `json:"changedAt"`
-}
-
-// NamePitchChanged: a pitch was created, given a version or archived (Java
-// bus/PitchChanged).
-const NamePitchChanged = "PitchChanged"
-
-// PitchChanged is a pitch's change. change is CREATED, VERSION_ADDED or
-// ARCHIVED; version the pitch's newest version. repositoryName is the
-// repository's name when the event was written. It is absent in older events
-// (qits-4970), for a repository without a name, and for VERSION_ADDED: that
-// write does not read the repository, and an event never asks the githost.
-type PitchChanged struct {
-	ProjectID      string  `json:"projectId"`
-	PitchID        string  `json:"pitchId"`
-	AgentName      string  `json:"agentName"`
-	RepositoryID   string  `json:"repositoryId"`
-	RepositoryName *string `json:"repositoryName"`
-	Route          string  `json:"route"`
-	Screenshot     string  `json:"screenshot"`
-	Change         string  `json:"change"`
-	Version        int32   `json:"version"`
-	ChangedAt      string  `json:"changedAt"`
 }

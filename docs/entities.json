@@ -1293,84 +1293,26 @@
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Pitch",
       "table": "pitch",
-      "marking": "domain",
-      "reason": null,
+      "marking": "technical",
+      "reason": "Retired legacy UI Builder pitches (qits-6096); table retained for existing data and rollback safety",
       "projectionOf": null,
       "knownGap": null,
       "backedUp": true,
       "backupExcludedReason": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "archivePitch",
-          "method": "POST",
-          "path": "/projects/api/pitches/{id}/archive",
-          "dto": "PitchDetail",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "createPitch",
-          "method": "POST",
-          "path": "/projects/api/pitches",
-          "dto": "PitchDetail",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getPitch",
-          "method": "GET",
-          "path": "/projects/api/pitches/{id}",
-          "dto": "PitchDetail",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "listPitches",
-          "method": "GET",
-          "path": "/projects/api/pitches",
-          "dto": "PitchList",
-          "kind": "schema",
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.PitchVersion",
       "table": "pitch_version",
-      "marking": "domain",
-      "reason": null,
+      "marking": "technical",
+      "reason": "Retired legacy UI Builder pitch versions (qits-6096); table retained for existing data and rollback safety",
       "projectionOf": null,
       "knownGap": null,
       "backedUp": true,
       "backupExcludedReason": null,
       "dtos": [],
-      "operations": [
-        {
-          "operationId": "addPitchVersion",
-          "method": "POST",
-          "path": "/projects/api/pitches/{id}/versions",
-          "dto": "PitchVersionSummary",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getPitch",
-          "method": "GET",
-          "path": "/projects/api/pitches/{id}",
-          "dto": "PitchDetail",
-          "kind": "schema",
-          "cardinality": "single"
-        },
-        {
-          "operationId": "getPitchVersion",
-          "method": "GET",
-          "path": "/projects/api/pitches/{id}/versions/{number}",
-          "dto": "PitchVersion",
-          "kind": "schema",
-          "cardinality": "single"
-        }
-      ]
+      "operations": []
     },
     {
       "entity": "qits.wohlben.eu/qits-projects-goservice/internal/store.Project",

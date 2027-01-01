@@ -131,7 +131,7 @@ func TestAgentConfigurationAndDispatchReadsWithoutADatabase(t *testing.T) {
 
 // Every list outside the work tables that the database stops while it runs
 // (a lock wait that times out) is an error, never a short answer: the
-// counterpart of TestAListTheDatabaseStopsIsAnError for the ideas, pitches,
+// counterpart of TestAListTheDatabaseStopsIsAnError for the ideas,
 // dossiers, refinements, desks, desk triggers and agent configuration.
 func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 	pool := testkit.Database(t)
@@ -178,10 +178,6 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		},
 		"StatusesInspiredBy": func() error { return one(q.StatusesInspiredBy(bg, s)) },
 
-		"LatestPitchVersions":   func() error { return one(q.LatestPitchVersions(bg, ids)) },
-		"ListPitchVersionInfos": func() error { return one(q.ListPitchVersionInfos(bg, ids[0])) },
-		"SearchPitches":         func() error { return one(q.SearchPitches(bg, store.SearchPitchesParams{ProjectID: "p"})) },
-
 		"ListDesigns":            func() error { return one(q.ListDesigns(bg, 1)) },
 		"ListProjectRefinements": func() error { return one(q.ListProjectRefinements(bg, "p")) },
 		"ListPromptAttachments":  func() error { return one(q.ListPromptAttachments(bg, 1)) },
@@ -225,7 +221,7 @@ func TestTheOtherListsTheDatabaseStopsAreErrors(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = locker.Rollback(bg) }()
-	if _, err := locker.Exec(bg, "lock table entity, entity_attachment, work_need, idea, pitch, pitch_version, dossier_page, dossier_asset, "+
+	if _, err := locker.Exec(bg, "lock table entity, entity_attachment, work_need, idea, dossier_page, dossier_asset, "+
 		"dossier_page_asset, dossier_page_attachment, refinement, refinement_design, refinement_prompt_attachment, front_desk, named_agent, "+
 		"desk_trigger_window, desk_trigger_event, agent_harness_capability, agent_mcp_catalog_entry, "+
 		"agent_mcp_credential, agent_surface_configuration, agent_surface_configuration_revision, "+

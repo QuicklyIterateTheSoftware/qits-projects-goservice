@@ -22,7 +22,6 @@ import (
 	"qits.wohlben.eu/qits-projects-goservice/internal/ideas"
 	"qits.wohlben.eu/qits-projects-goservice/internal/images"
 	"qits.wohlben.eu/qits-projects-goservice/internal/livestream"
-	"qits.wohlben.eu/qits-projects-goservice/internal/pitches"
 	"qits.wohlben.eu/qits-projects-goservice/internal/projects"
 	"qits.wohlben.eu/qits-projects-goservice/internal/refinement"
 	"qits.wohlben.eu/qits-projects-goservice/internal/resolve"
@@ -82,7 +81,6 @@ func Register(mux app.Mux, d *app.Deps, probes *health.Registry) {
 	apigen.RegisterWorkDossierAssetController(ops, workAPI, gate, failed, wire)
 	apigen.RegisterWorkWorkspacesController(ops, workAPI, gate, failed, wire)
 	apigen.RegisterIdeaController(ops, ideas.API{Service: ideas.Service{D: d}}, gate, failed, wire)
-	apigen.RegisterPitchController(ops, pitches.API{Service: pitches.Service{D: d}}, gate, failed, wire)
 	apigen.RegisterImageController(ops, images.API{Service: images.Service{D: d}}, gate, failed, wire)
 	agentconfigAPI := agentconfig.API{Service: agentconfig.Service{D: d}}
 	apigen.RegisterAgentCapabilityController(ops, agentconfigAPI, gate, failed, wire)

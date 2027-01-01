@@ -229,13 +229,6 @@ var Routes = []Route{
 	op(apigen.OpEndWorker, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpTransitionWorker, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpDeleteWork, Admin, AdminAgent, DeskAdmin, Agent, Desk),
-	// PitchController.
-	op(apigen.OpListPitches, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
-	op(apigen.OpGetPitch, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
-	op(apigen.OpGetPitchVersion, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
-	op(apigen.OpCreatePitch, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
-	op(apigen.OpAddPitchVersion, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
-	op(apigen.OpArchivePitch, Admin, AdminAgent, DeskAdmin, Desk, Agent, System),
 	// IdeaController.
 	op(apigen.OpListIdeas, Admin, AdminAgent, DeskAdmin, Agent, System),
 	op(apigen.OpGetIdea, Admin, AdminAgent, DeskAdmin, Agent, System),

@@ -40,6 +40,5 @@ func TestWhatMayGoOnQitsEvents(t *testing.T) {
 		events.NameIdeaUpdated:     idea,
 		events.NameIdeaArchived:    idea,
 		events.NameIdeaUnarchived:  idea,
-		events.NamePitchChanged:    {Kind: eventrule.Outcome, ActedOnBy: "a person in the UI builder, who looks at the new version", States: []string{"CREATED", "VERSION_ADDED", "ARCHIVED"}},
 	})
 }

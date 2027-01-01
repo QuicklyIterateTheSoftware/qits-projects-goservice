@@ -108,7 +108,7 @@ var payloads = map[string]any{
 	events.NameWorkNeedMet: events.WorkNeedMet{}, events.NameEntityBlockChanged: events.EntityBlockChanged{},
 	events.NameEntityCommented: events.EntityCommented{}, events.NameIdeaCreated: events.IdeaChanged{},
 	events.NameIdeaUpdated: events.IdeaChanged{}, events.NameIdeaArchived: events.IdeaChanged{},
-	events.NameIdeaUnarchived: events.IdeaChanged{}, events.NamePitchChanged: events.PitchChanged{},
+	events.NameIdeaUnarchived: events.IdeaChanged{},
 }
 
 // read are the events of qits-release this service only reads.
@@ -165,7 +165,7 @@ func TestEveryEventHasTheReadableIDs(t *testing.T) {
 		"repositoryId": "repositoryName",
 	}
 	// Ids of things that have no readable one.
-	others := []string{"eventId", "commentId", "refinementId", "pitchId", "commandId", "sessionId", "assigneeId", "previousAssigneeId"}
+	others := []string{"eventId", "commentId", "refinementId", "commandId", "sessionId", "assigneeId", "previousAssigneeId"}
 	// Everywhere else projectId is itself the slug.
 	withID := []string{events.NameProjectCreated, events.NameProjectChanged, events.NameProjectDeleted}
 	for _, name := range eventNames(t) {
@@ -207,7 +207,6 @@ func TestAnUnknownReadableIDIsLeftOut(t *testing.T) {
 		{events.EntityBlockChanged{}, []string{"neededByQualifiedIds"}},
 		{events.TransitionedEntity{}, []string{"neededByQualifiedIds"}},
 		{events.IdeaChanged{}, []string{"qualifiedId"}},
-		{events.PitchChanged{}, []string{"repositoryName"}},
 	} {
 		raw, err := json.Marshal(c.payload)
 		if err != nil {
