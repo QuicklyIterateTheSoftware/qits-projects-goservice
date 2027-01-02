@@ -221,6 +221,60 @@ func (s *Service) startAgent(ctx context.Context, call apigen.StartAgentCall) (n
 	return none, errors.New("the agent " + a.Name + " is not among the named agents")
 }
 
+// setNamedAgentHarness answers PUT /projects/api/projects/{projectId}/agents/{name}/harness.
+// Persists the chosen harness for desk (front_desk.next_harness) or another named agent
+// (named_agent.harness) so subsequent reconciles preserve it without triggering a competing
+// EndSession or reconcileAndApply that would race an in-place transition in qits-workspaces (qits-6221).
+func (s *Service) setNamedAgentHarness(ctx context.Context, call apigen.SetNamedAgentHarnessCall) (none apigen.SetNamedAgentHarnessAnswer, _ error) {
+	if err := s.mayReplace(ctx, call.ProjectID()); err != nil {
+		return none, err
+	}
+	named, ok := findAgent(call.Name())
+	if !ok {
+		return none, app.Errorf(http.StatusNotFound, "No named agent %s (known: %s).", call.Name(), agentNames())
+	}
+	body, err := app.Body(call.Body)
+	if err != nil {
+		return none, err
+	}
+	if body.Harness.IsZero() {
+		return none, app.Errorf(http.StatusBadRequest, "harness is required")
+	}
+	home, ok, err := s.home(ctx)
+	if err != nil {
+		return none, err
+	}
+	if !ok {
+		return none, noHome()
+	}
+	if named == DeskAgent {
+		if _, ok, err := s.deskOf(ctx, home.ID); err != nil {
+			return none, err
+		} else if !ok {
+			return none, noDesk()
+		}
+		n, err := s.q().SetFrontDeskNextHarness(ctx, store.SetFrontDeskNextHarnessParams{ProjectID: home.ID, Harness: body.Harness.String()})
+		if err != nil {
+			return none, err
+		}
+		if n > 0 {
+			s.D.Log.Info("persisted desk harness", "project", home.ID, "harness", body.Harness.String(), "by", caller.From(ctx).Author())
+		}
+	} else {
+		if err := s.ensureAgentRow(ctx, home.ID, named); err != nil {
+			return none, err
+		}
+		n, err := s.q().SetNamedAgentHarness(ctx, store.SetNamedAgentHarnessParams{ProjectID: home.ID, Name: named.Name, Harness: body.Harness.String()})
+		if err != nil {
+			return none, err
+		}
+		if n > 0 {
+			s.D.Log.Info("persisted named agent harness", "project", home.ID, "agent", named.Name, "harness", body.Harness.String(), "by", caller.From(ctx).Author())
+		}
+	}
+	return apigen.SetNamedAgentHarness200(apigen.NamedAgentHarnessResponse{Name: named.Name, Harness: body.Harness}), nil
+}
+
 // GetAgentLastAnswer answers GET /projects/api/projects/{projectId}/agents/{name}/last-answer.
 func (a API) GetAgentLastAnswer(w http.ResponseWriter, r *http.Request) {
 	if err := a.known(r.Context(), r.PathValue("projectId")); err != nil {

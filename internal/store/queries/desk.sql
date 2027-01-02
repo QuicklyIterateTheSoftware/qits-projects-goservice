@@ -134,7 +134,12 @@ on conflict (project_id, harness) do update set
     effort = case when @set_effort::boolean then nullif(btrim(coalesce(sqlc.narg(effort)::text, '')), '') else front_desk_harness_config.effort end;
 
 -- name: ListNamedAgents :many
-select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name;
+select name, surface, session_id, last_demand_at, harness from named_agent where project_id = $1 order by name;
+
+-- name: SetNamedAgentHarness :execrows
+-- Persist the chosen harness for a named agent (e.g. refiner); nothing when that is what it was.
+update named_agent set harness = @harness::text
+where project_id = @project_id and name = @name and harness is distinct from @harness::text;
 
 -- name: InsertNamedAgent :execrows
 insert into named_agent (project_id, name, surface, created_at) values ($1, $2, $3, $4)

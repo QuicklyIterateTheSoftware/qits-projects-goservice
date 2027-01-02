@@ -1830,6 +1830,21 @@
             "strings": [],
             "listFilteredTo": null
           }
+        },
+        {
+          "operationId": "setNamedAgentHarness",
+          "method": "PUT",
+          "path": "/projects/api/projects/{projectId}/agents/{name}/harness",
+          "body": {
+            "harness": "AGY"
+          },
+          "status": 200,
+          "file": "a-project-whose-named-agent-is-running/setNamedAgentHarness.json",
+          "frozen": {
+            "instants": [],
+            "strings": [],
+            "listFilteredTo": null
+          }
         }
       ]
     },
@@ -8655,6 +8670,43 @@
           },
           "status": 200,
           "file": "a-queue-with-an-item-in-work/transitionWorker.json",
+          "frozen": {
+            "ids": [
+              "$.id",
+              "$.openItems[*].holderId"
+            ],
+            "instants": [
+              "$.createdAt",
+              "$.endingAt"
+            ],
+            "strings": [
+              "$.openItems[*].qualifiedId"
+            ],
+            "listFilteredTo": null
+          }
+        }
+      ]
+    },
+    {
+      "name": "a queue with a worker to transition by target",
+      "slug": "a-queue-with-a-worker-to-transition-by-target",
+      "params": {
+        "projectId": "00000000-0000-4000-8000-000000000001",
+        "workerId": "00000000-0000-4000-8000-000000000002"
+      },
+      "dependsOn": [],
+      "operations": [
+        {
+          "operationId": "transitionWorker",
+          "method": "POST",
+          "path": "/projects/api/workers/{workerId}/transition",
+          "body": {
+            "target": "harness:AGY",
+            "reason": "Switch to Antigravity.",
+            "requestedBy": "alice"
+          },
+          "status": 200,
+          "file": "a-queue-with-a-worker-to-transition-by-target/transitionWorker.json",
           "frozen": {
             "ids": [
               "$.id",

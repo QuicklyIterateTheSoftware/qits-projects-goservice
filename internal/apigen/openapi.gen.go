@@ -1532,6 +1532,20 @@ type NamedAgent struct {
 	AgentID string `json:"agentId,omitempty"`
 }
 
+// SetNamedAgentHarnessRequest is the document's schema.
+type SetNamedAgentHarnessRequest struct {
+	// The coding-agent harness to persist for this named agent (CLAUDE or AGY).
+	Harness AgentHarness `json:"harness"`
+}
+
+// NamedAgentHarnessResponse is the document's schema.
+type NamedAgentHarnessResponse struct {
+	// Canonical name of the named agent (desk or refiner).
+	Name string `json:"name"`
+	// The persisted coding-agent harness.
+	Harness AgentHarness `json:"harness"`
+}
+
 // NamedAgentLastAnswer is the document's schema.
 type NamedAgentLastAnswer struct {
 	// The command that runs the agent's session now; null while none does
@@ -2908,6 +2922,14 @@ type PlatformWorker struct {
 	// Target harness of an active harness transition for this worker, or null when none is active
 	// (qits-5988).
 	TransitionTarget *AgentHarness `json:"transitionTarget"`
+	// Logical id of the active transition target (e.g. harness:AGY). Omitted when no transition
+	// is active.
+	TransitionTargetID string `json:"transitionTargetId,omitempty"`
+	// Human-readable label of the active transition target (e.g. Antigravity). Omitted when no
+	// transition is active.
+	TransitionTargetLabel string `json:"transitionTargetLabel,omitempty"`
+	// Kind of the active transition target (HARNESS). Omitted when no transition is active.
+	TransitionTargetKind TransitionTargetKind `json:"transitionTargetKind,omitzero"`
 	// Status of an active harness transition (ENDING or SPAWNING), or null when none is active
 	// (qits-5988).
 	TransitionStatus *string `json:"transitionStatus"`
@@ -2973,12 +2995,58 @@ type EndPlatformWorker struct {
 	Force *bool `json:"force,omitempty"`
 }
 
-// TransitionPlatformWorker is the document's schema.
+// TransitionTargetKind is the document's schema.
+type TransitionTargetKind struct{ isTransitionTargetKind string }
+
+// The values of TransitionTargetKind. There are no others: the zero TransitionTargetKind is no value, and is not written.
+var (
+	TransitionTargetKindHarness = TransitionTargetKind{"HARNESS"}
+	TransitionTargetKindBearer  = TransitionTargetKind{"BEARER"}
+)
+
+// ParseTransitionTargetKind is the TransitionTargetKind that s names, or an *apicall.EnumError.
+func ParseTransitionTargetKind(s string) (TransitionTargetKind, error) {
+	switch s {
+	case "HARNESS":
+		return TransitionTargetKindHarness, nil
+	case "BEARER":
+		return TransitionTargetKindBearer, nil
+	}
+	return TransitionTargetKind{}, &apicall.EnumError{Enum: "TransitionTargetKind", Value: s}
+}
+
+// String is the value as the document writes it, "" for the zero TransitionTargetKind.
+func (e TransitionTargetKind) String() string { return e.isTransitionTargetKind }
+
+// IsZero reports whether e is no value.
+func (e TransitionTargetKind) IsZero() bool { return e == TransitionTargetKind{} }
+
+// MarshalText refuses the zero TransitionTargetKind.
+func (e TransitionTargetKind) MarshalText() ([]byte, error) {
+	if e.IsZero() {
+		return nil, &apicall.EnumError{Enum: "TransitionTargetKind"}
+	}
+	return []byte(e.isTransitionTargetKind), nil
+}
+
+// UnmarshalText refuses a value the document lacks.
+func (e *TransitionTargetKind) UnmarshalText(text []byte) (err error) {
+	*e, err = ParseTransitionTargetKind(string(text))
+	return err
+}
+
+// TransitionPlatformWorker: Starts transitioning a worker to another harness. Specify exactly
+// one of target (e.g. harness:AGY) or deprecated harness.
 type TransitionPlatformWorker struct {
-	// The target harness for the replacement worker.
-	Harness AgentHarness `json:"harness"`
+	// Preferred logical target id (harness:CLAUDE or harness:AGY).
+	Target string `json:"target,omitempty"`
+	// Deprecated backward-compatibility alias for target (CLAUDE or AGY).
+	Harness *AgentHarness `json:"harness"`
 	// Why, 500 characters at most.
 	Reason string `json:"reason,omitempty"`
+	// Actor name/id forwarded by qits-workspaces when calling with qits:system; ignored for
+	// non-system callers.
+	RequestedBy string `json:"requestedBy,omitempty"`
 }
 
 // WorkQueueItem is the document's schema.
@@ -3101,6 +3169,14 @@ type WorkQueueWorker struct {
 	// Target harness of an active harness transition for this worker, or null when none is active
 	// (qits-5988).
 	TransitionTarget *AgentHarness `json:"transitionTarget"`
+	// Logical id of the active transition target (e.g. harness:AGY). Omitted when no transition
+	// is active.
+	TransitionTargetID string `json:"transitionTargetId,omitempty"`
+	// Human-readable label of the active transition target (e.g. Antigravity). Omitted when no
+	// transition is active.
+	TransitionTargetLabel string `json:"transitionTargetLabel,omitempty"`
+	// Kind of the active transition target (HARNESS). Omitted when no transition is active.
+	TransitionTargetKind TransitionTargetKind `json:"transitionTargetKind,omitzero"`
 	// Status of an active harness transition (ENDING or SPAWNING), or null when none is active
 	// (qits-5988).
 	TransitionStatus *string `json:"transitionStatus"`
@@ -4621,6 +4697,78 @@ func StartAgent500(body NamedAgentRefusal) StartAgentAnswer {
 // StartAgent503 answers 503. A service this one needs is not there
 func StartAgent503(body NamedAgentRefusal) StartAgentAnswer {
 	return StartAgentAnswer{apicall.JSON(503, body)}
+}
+
+// OpSetNamedAgentHarness is the operation setNamedAgentHarness.
+var OpSetNamedAgentHarness = apicall.Operation{ID: "setNamedAgentHarness", Pattern: "PUT /projects/api/projects/{projectId}/agents/{name}/harness"}
+
+// SetNamedAgentHarnessCall is a call of setNamedAgentHarness.
+type SetNamedAgentHarnessCall struct{ isSetNamedAgentHarnessCall apicall.Call }
+
+// Name is the path parameter name. The named agent: desk, refiner, or backward-compatible
+// alias ui-builder.
+func (c SetNamedAgentHarnessCall) Name() string {
+	return c.isSetNamedAgentHarnessCall.Text("path", "name")
+}
+
+// ProjectID is the path parameter projectId. The project: its slug, its name or its id.
+func (c SetNamedAgentHarnessCall) ProjectID() string {
+	return c.isSetNamedAgentHarnessCall.Text("path", "projectId")
+}
+
+// Body is the call's body, of at most limit bytes.
+func (c SetNamedAgentHarnessCall) Body(limit int64) (SetNamedAgentHarnessRequest, error) {
+	return apicall.Body[SetNamedAgentHarnessRequest](c.isSetNamedAgentHarnessCall, limit)
+}
+
+// ContentType is the header of that name.
+func (c SetNamedAgentHarnessCall) ContentType() string {
+	return c.isSetNamedAgentHarnessCall.ContentType()
+}
+
+// SetNamedAgentHarnessAnswer is an answer of setNamedAgentHarness. Only the functions below make one.
+type SetNamedAgentHarnessAnswer struct{ isSetNamedAgentHarnessAnswer apicall.Answer }
+
+// With is a with the header name set to value.
+func (a SetNamedAgentHarnessAnswer) With(name, value string) SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{a.isSetNamedAgentHarnessAnswer.With(name, value)}
+}
+
+// SetNamedAgentHarness200 answers 200. The persisted harness for the canonical named agent
+func SetNamedAgentHarness200(body NamedAgentHarnessResponse) SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{apicall.JSON(200, body)}
+}
+
+// SetNamedAgentHarness400 answers 400. The body cannot be read or names no valid harness
+func SetNamedAgentHarness400(body Refusal) SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{apicall.JSON(400, body)}
+}
+
+// SetNamedAgentHarness401 answers 401. Not Authorized
+func SetNamedAgentHarness401() SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{apicall.Empty(401)}
+}
+
+// SetNamedAgentHarness403 answers 403. A token without qits:admin, qits:admin-agent or
+// qits:system, outside its own project
+func SetNamedAgentHarness403(body Refusal) SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{apicall.JSON(403, body)}
+}
+
+// SetNamedAgentHarness404 answers 404. No such project, or no named agent of that name
+func SetNamedAgentHarness404(body Refusal) SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{apicall.JSON(404, body)}
+}
+
+// SetNamedAgentHarness409 answers 409. The platform has no home project or desk yet, or the
+// project's name is ambiguous
+func SetNamedAgentHarness409(body Refusal) SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{apicall.JSON(409, body)}
+}
+
+// SetNamedAgentHarness413 answers 413. The body is larger than 64 MiB
+func SetNamedAgentHarness413(body Refusal) SetNamedAgentHarnessAnswer {
+	return SetNamedAgentHarnessAnswer{apicall.JSON(413, body)}
 }
 
 // OpGetProjectDelivery is the operation getProjectDelivery.
@@ -7838,7 +7986,8 @@ func TransitionWorker200(body PlatformWorker) TransitionWorkerAnswer {
 	return TransitionWorkerAnswer{apicall.JSON(200, body)}
 }
 
-// TransitionWorker400 answers 400. The harness is missing/invalid or the reason is too long
+// TransitionWorker400 answers 400. Exactly one of target or harness must be valid, or the
+// reason is too long
 func TransitionWorker400(body Refusal) TransitionWorkerAnswer {
 	return TransitionWorkerAnswer{apicall.JSON(400, body)}
 }
@@ -9482,6 +9631,9 @@ type ProjectAgentsControllerEndpoints interface {
 	// StartAgent answers POST /projects/api/projects/{projectId}/agents/{name}/start.
 	// Start a named agent if it is not running
 	StartAgent(ctx context.Context, call StartAgentCall) (StartAgentAnswer, error)
+	// SetNamedAgentHarness answers PUT /projects/api/projects/{projectId}/agents/{name}/harness.
+	// Persist the desired harness for a named project agent
+	SetNamedAgentHarness(ctx context.Context, call SetNamedAgentHarnessCall) (SetNamedAgentHarnessAnswer, error)
 }
 
 // RegisterProjectAgentsController registers them on mux, each behind gate. fail is the body of a 500.
@@ -9496,6 +9648,10 @@ func RegisterProjectAgentsController(mux apicall.Mux, h ProjectAgentsControllerE
 	mux.Handle(OpStartAgent.Pattern, gate(OpStartAgent, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
 		a, err := h.StartAgent(ctx, StartAgentCall{c})
 		return a.isStartAgentAnswer, err
+	}, options...)))
+	mux.Handle(OpSetNamedAgentHarness.Pattern, gate(OpSetNamedAgentHarness, apicall.Handler(fail, func(ctx context.Context, c apicall.Call) (apicall.Answer, error) {
+		a, err := h.SetNamedAgentHarness(ctx, SetNamedAgentHarnessCall{c})
+		return a.isSetNamedAgentHarnessAnswer, err
 	}, options...)))
 }
 

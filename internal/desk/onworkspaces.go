@@ -306,7 +306,7 @@ func (s *Service) wantedAgents(ctx context.Context, p store.Project, row store.F
 			used = inUse(running[a.Name], idle, now)
 		}
 		out.Agents = append(out.Agents, workspaces.ProjectAgent{Name: a.Name, Surface: a.Surface, State: state(used),
-			SessionID: text(a.SessionID), Token: workspaces.ProjectAgentToken{Kind: KindNamedAgent, Context: p.Slug}})
+			SessionID: text(a.SessionID), Harness: text(a.Harness), Token: workspaces.ProjectAgentToken{Kind: KindNamedAgent, Context: p.Slug}})
 		keys[a.Name] = agentKeyPrefix + a.Name
 	}
 	return out, keys, nil

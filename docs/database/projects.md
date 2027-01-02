@@ -383,6 +383,7 @@ erDiagram
     text project_id PK, FK "not null"
     varchar name PK "not null, length 32"
     timestamptz created_at "not null"
+    text harness
     timestamptz last_demand_at
     text session_id
     text surface "not null"

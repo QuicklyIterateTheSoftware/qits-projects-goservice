@@ -137,6 +137,12 @@ func reportOf(raw []byte, mode apigen.WorkQueueMode) apigen.WorkQueue {
 		if out.Workers[i].Harness.IsZero() {
 			out.Workers[i].Harness = apigen.AgentHarnessClaude
 		}
+		if out.Workers[i].TransitionTarget != nil && out.Workers[i].TransitionTargetID == "" {
+			h := *out.Workers[i].TransitionTarget
+			out.Workers[i].TransitionTargetID = "harness:" + h.String()
+			out.Workers[i].TransitionTargetLabel = agentdefaults.HarnessDisplayName(h.String())
+			out.Workers[i].TransitionTargetKind = apigen.TransitionTargetKindHarness
+		}
 	}
 	return out
 }
@@ -1301,6 +1307,9 @@ func (p *queuePass) report(ctx context.Context) error {
 		if tr, ok := p.transitions[w.ID]; ok {
 			if h, err := apigen.ParseAgentHarness(tr.TargetHarness); err == nil {
 				row.TransitionTarget = &h
+				row.TransitionTargetID = "harness:" + h.String()
+				row.TransitionTargetLabel = agentdefaults.HarnessDisplayName(h.String())
+				row.TransitionTargetKind = apigen.TransitionTargetKindHarness
 			}
 			status := tr.Status
 			row.TransitionStatus = &status

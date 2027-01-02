@@ -44,6 +44,9 @@ func TestManualWorkerTransitionHandsOverOpenItems(t *testing.T) {
 	})
 	want(t, str(got, "state"), "ENDING")
 	want(t, str(got, "transitionTarget"), "AGY")
+	want(t, str(got, "transitionTargetId"), "harness:AGY")
+	want(t, str(got, "transitionTargetLabel"), "Antigravity")
+	want(t, str(got, "transitionTargetKind"), "HARNESS")
 	want(t, str(got, "transitionStatus"), "ENDING")
 	want(t, len(got["openItems"].([]any)), 2)
 
@@ -57,11 +60,17 @@ func TestManualWorkerTransitionHandsOverOpenItems(t *testing.T) {
 	want(t, len(list), 1)
 	wRow := list[0].(map[string]any)
 	want(t, str(wRow, "transitionTarget"), "AGY")
+	want(t, str(wRow, "transitionTargetId"), "harness:AGY")
+	want(t, str(wRow, "transitionTargetLabel"), "Antigravity")
+	want(t, str(wRow, "transitionTargetKind"), "HARNESS")
 	want(t, str(wRow, "transitionStatus"), "ENDING")
 
 	u.pass()
 	qw := u.workerRow("worker-1")
 	want(t, str(qw, "transitionTarget"), "AGY")
+	want(t, str(qw, "transitionTargetId"), "harness:AGY")
+	want(t, str(qw, "transitionTargetLabel"), "Antigravity")
+	want(t, str(qw, "transitionTargetKind"), "HARNESS")
 	want(t, str(qw, "transitionStatus"), "ENDING")
 	want(t, strings.Contains(str(qw, "note"), "transitioning to Antigravity"), true)
 
@@ -156,9 +165,19 @@ func TestWorkerTransitionValidationAndAuth(t *testing.T) {
 		want(t, code, http.StatusForbidden)
 	}
 
-	// Missing harness -> 400.
+	// Missing target and harness -> 400.
 	code, _ := u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{})
 	want(t, code, http.StatusBadRequest)
+
+	// Both target and harness -> 400.
+	code, _ = u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{"target": "harness:AGY", "harness": "AGY"})
+	want(t, code, http.StatusBadRequest)
+
+	// Invalid target formats -> 400.
+	for _, bad := range []string{"AGY", "bearer:ADMIN", "harness:KIMI", "harness:"} {
+		code, _ = u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{"target": bad})
+		want(t, code, http.StatusBadRequest)
+	}
 
 	// Reason too long -> 400.
 	code, _ = u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{"harness": "AGY", "reason": strings.Repeat("x", 501)})
@@ -191,4 +210,43 @@ func TestWorkerTransitionValidationAndAuth(t *testing.T) {
 	code, got = u.call("POST", workers+"/"+w1ID+"/transition", u.admin, m{"harness": "AGY"})
 	want(t, code, http.StatusConflict)
 	want(t, str(got, "error"), "WORKER_ALREADY_ENDING")
+}
+
+// POST /projects/api/workers/{workerId}/transition accepts logical target ids and
+// honors requestedBy only when called by qits:system (qits-6221).
+func TestWorkerTransitionByTargetAndRequestedBy(t *testing.T) {
+	t.Run("system forwards requestedBy", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE", "AGY")
+		u.tickets("alpha", 1)
+		u.pass()
+		u.runs()
+		w1ID := u.workerID("worker-1")
+
+		sys := u.env.Idp.Mint(t, "qits:system")
+		got := u.must(200, "POST", workers+"/"+w1ID+"/transition", sys, m{
+			"target":      "harness:AGY",
+			"reason":      "Unified transition",
+			"requestedBy": "alice",
+		})
+		want(t, str(got, "transitionTarget"), "AGY")
+		want(t, str(got, "transitionTargetId"), "harness:AGY")
+		want(t, str(got, "transitionTargetLabel"), "Antigravity")
+		want(t, str(got, "transitionTargetKind"), "HARNESS")
+		want(t, u.count("select count(*) from worker_transition where source_worker_id = '"+w1ID+"' and requested_by = 'alice' and requested_by_name = 'alice'"), 1)
+	})
+
+	t.Run("non-system ignores requestedBy", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE", "AGY")
+		u.tickets("alpha", 1)
+		u.pass()
+		u.runs()
+		w1ID := u.workerID("worker-1")
+
+		got := u.must(200, "POST", workers+"/"+w1ID+"/transition", u.admin, m{
+			"target":      "harness:AGY",
+			"requestedBy": "spoofed",
+		})
+		want(t, str(got, "transitionTargetId"), "harness:AGY")
+		want(t, u.count("select count(*) from worker_transition where source_worker_id = '"+w1ID+"' and requested_by = 'spoofed'"), 0)
+	})
 }

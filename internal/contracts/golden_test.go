@@ -27,6 +27,8 @@ var served = []string{
 	"getFrontDeskConversation", "requestNewFrontDeskConversation", "cancelNewFrontDeskConversation",
 	// qits-5859: the harness of its next one.
 	"chooseFrontDeskHarness",
+	// qits-6221: persist a named agent's chosen harness across reconciles.
+	"setNamedAgentHarness",
 	// qits-3390: projects, the reconcile, the guide.
 	"createProject", "getProject", "getProjectDelivery", "listProjects", "updateProject",
 	"reconcileProject", "deleteProject", "streamProjectEvents",

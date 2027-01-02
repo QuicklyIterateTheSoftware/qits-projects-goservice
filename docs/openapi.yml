@@ -1764,6 +1764,23 @@ components:
           description: "Its agent at qits-workspaces while that service runs it, else\
             \ absent: its terminal is /workspaces/agent/{agentId}/terminal then, not\
             \ the one of commandId"
+    SetNamedAgentHarnessRequest:
+      type: object
+      required: [harness]
+      properties:
+        harness:
+          $ref: "#/components/schemas/AgentHarness"
+          description: "The coding-agent harness to persist for this named agent (CLAUDE or AGY)."
+    NamedAgentHarnessResponse:
+      type: object
+      required: [name, harness]
+      properties:
+        name:
+          type: string
+          description: "Canonical name of the named agent (desk or refiner)."
+        harness:
+          $ref: "#/components/schemas/AgentHarness"
+          description: "The persisted coding-agent harness."
     NamedAgentLastAnswer:
       type: object
       required: [commandId, sessionId, state, text, at]
@@ -3328,6 +3345,15 @@ components:
           anyOf:
           - $ref: "#/components/schemas/AgentHarness"
           - type: "null"
+        transitionTargetId:
+          type: string
+          description: "Logical id of the active transition target (e.g. harness:AGY). Omitted when no transition is active."
+        transitionTargetLabel:
+          type: string
+          description: "Human-readable label of the active transition target (e.g. Antigravity). Omitted when no transition is active."
+        transitionTargetKind:
+          $ref: "#/components/schemas/TransitionTargetKind"
+          description: "Kind of the active transition target (HARNESS). Omitted when no transition is active."
         transitionStatus:
           type: [string, "null"]
           description: "Status of an active harness transition (ENDING or SPAWNING), or null when none is active (qits-5988)."
@@ -3408,16 +3434,30 @@ components:
         force:
           type: boolean
           description: "true: it goes at once, without a handover, and what it has not pushed is lost. Only for one that does not answer. Without it, the end is orderly."
+    TransitionTargetKind:
+      type: string
+      enum:
+      - HARNESS
+      - BEARER
     TransitionPlatformWorker:
       type: object
-      required: [harness]
+      description: "Starts transitioning a worker to another harness. Specify exactly one of target (e.g. harness:AGY) or deprecated harness."
       properties:
+        target:
+          type: string
+          description: "Preferred logical target id (harness:CLAUDE or harness:AGY)."
         harness:
-          $ref: "#/components/schemas/AgentHarness"
-          description: "The target harness for the replacement worker."
+          deprecated: true
+          description: "Deprecated backward-compatibility alias for target (CLAUDE or AGY)."
+          oneOf:
+          - $ref: "#/components/schemas/AgentHarness"
+          - type: "null"
         reason:
           type: string
           description: "Why, 500 characters at most."
+        requestedBy:
+          type: string
+          description: "Actor name/id forwarded by qits-workspaces when calling with qits:system; ignored for non-system callers."
     WorkQueueItem:
       type: object
       required: [qualifiedId, archetype, title, status, priority, returned, holder, holderId, note]
@@ -3545,6 +3585,15 @@ components:
           anyOf:
           - $ref: "#/components/schemas/AgentHarness"
           - type: "null"
+        transitionTargetId:
+          type: string
+          description: "Logical id of the active transition target (e.g. harness:AGY). Omitted when no transition is active."
+        transitionTargetLabel:
+          type: string
+          description: "Human-readable label of the active transition target (e.g. Antigravity). Omitted when no transition is active."
+        transitionTargetKind:
+          $ref: "#/components/schemas/TransitionTargetKind"
+          description: "Kind of the active transition target (HARNESS). Omitted when no transition is active."
         transitionStatus:
           type: [string, "null"]
           description: "Status of an active harness transition (ENDING or SPAWNING), or null when none is active (qits-5988)."
@@ -5790,6 +5839,76 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/NamedAgentRefusal"
+      tags:
+      - Project Agents Controller
+      security:
+      - SecurityScheme:
+        - qits:admin
+        - qits:admin-agent
+        - qits:desk-admin
+  /projects/api/projects/{projectId}/agents/{name}/harness:
+    put:
+      summary: Persist the desired harness for a named project agent
+      description: "Persists the chosen coding-agent harness (CLAUDE or AGY) for a named project agent (desk, refiner, or alias ui-builder) so subsequent reconciles preserve it (qits-6221). Updates front_desk.next_harness for desk or named_agent.harness for refiner without starting a competing EndSession or triggering reconcileAndApply."
+      operationId: setNamedAgentHarness
+      parameters:
+      - name: name
+        description: "The named agent: desk, refiner, or backward-compatible alias ui-builder."
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: projectId
+        description: "The project: its slug, its name or its id."
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetNamedAgentHarnessRequest"
+        required: true
+      responses:
+        "200":
+          description: "The persisted harness for the canonical named agent"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NamedAgentHarnessResponse"
+        "400":
+          description: "The body cannot be read or names no valid harness"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "401":
+          description: Not Authorized
+        "403":
+          description: "A token without qits:admin, qits:admin-agent or qits:system, outside its own project"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "404":
+          description: "No such project, or no named agent of that name"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "409":
+          description: "The platform has no home project or desk yet, or the project's name is ambiguous"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
+        "413":
+          description: "The body is larger than 64 MiB"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Refusal"
       tags:
       - Project Agents Controller
       security:
@@ -10216,14 +10335,18 @@ paths:
         summary: "Transition a platform worker to another harness; its open items move to the replacement."
         notes:
         - "Ends the worker cleanly (handover turn), then spawns a replacement on the target harness and assigns its open items to it."
-        - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
+        - "Specify --target (e.g. harness:AGY or harness:CLAUDE) or deprecated --harness (AGY or CLAUDE), not both."
+        - "Needs qits:admin, qits:admin-agent, qits:system or the platform's desk (HTTP 403 otherwise)."
         examples:
+        - "qits workers transition --worker <id> --target harness:AGY"
+        - "qits workers transition --worker <id> --target harness:CLAUDE --reason 'Switching provider.'"
         - "qits workers transition --worker <id> --harness AGY"
-        - "qits workers transition --worker <id> --harness CLAUDE --reason 'Switching provider.'"
         args:
           workerId: { option: --worker, completes: workers list }
+          body.target: {}
           body.harness: {}
           body.reason: {}
+        exactlyOne: [body.target, body.harness]
       parameters:
       - name: workerId
         description: "The worker's id, as `qits workers list` shows it."
@@ -10245,7 +10368,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/PlatformWorker"
         "400":
-          description: "The harness is missing/invalid or the reason is too long"
+          description: "Exactly one of target or harness must be valid, or the reason is too long"
           content:
             application/json:
               schema:
@@ -10289,6 +10412,7 @@ paths:
         - qits:admin
         - qits:admin-agent
         - qits:desk-admin
+        - qits:system
   /projects/api/work/stale-branches/sweep:
     post:
       summary: Remove the stale branches of finished work items

@@ -388,6 +388,7 @@ type NamedAgent struct {
 	SessionID    *string
 	LastDemandAt *time.Time
 	CreatedAt    time.Time
+	Harness      *string
 }
 
 type OrphanedWork struct {

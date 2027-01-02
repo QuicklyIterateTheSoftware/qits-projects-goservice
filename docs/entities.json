@@ -802,6 +802,14 @@
           "cardinality": "single"
         },
         {
+          "operationId": "setNamedAgentHarness",
+          "method": "PUT",
+          "path": "/projects/api/projects/{projectId}/agents/{name}/harness",
+          "dto": "NamedAgentHarnessResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
           "operationId": "startAgent",
           "method": "POST",
           "path": "/projects/api/projects/{projectId}/agents/{name}/start",
@@ -1104,6 +1112,14 @@
           "method": "POST",
           "path": "/projects/api/projects/{projectId}/agents/{name}/prompt",
           "dto": "NamedAgentPromptResponse",
+          "kind": "schema",
+          "cardinality": "single"
+        },
+        {
+          "operationId": "setNamedAgentHarness",
+          "method": "PUT",
+          "path": "/projects/api/projects/{projectId}/agents/{name}/harness",
+          "dto": "NamedAgentHarnessResponse",
           "kind": "schema",
           "cardinality": "single"
         },

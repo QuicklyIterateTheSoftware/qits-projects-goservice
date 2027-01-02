@@ -1027,12 +1027,17 @@
           "names": [
             "--harness"
           ],
-          "type": "string",
-          "required": true
+          "type": "string"
         },
         {
           "names": [
             "--reason"
+          ],
+          "type": "string"
+        },
+        {
+          "names": [
+            "--target"
           ],
           "type": "string"
         },
@@ -1043,6 +1048,10 @@
           "type": "string",
           "required": true
         }
+      ],
+      "exactlyOne": [
+        "--harness",
+        "--target"
       ]
     }
   }

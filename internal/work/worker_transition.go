@@ -35,17 +35,46 @@ const (
 // AgentRemoved and queuePass do not race to spawn the replacement worker.
 var workerTransitionMu sync.Mutex
 
+// resolveWorkerTransitionTarget resolves exactly one of target ("harness:CLAUDE" or "harness:AGY")
+// or deprecated harness into an AgentHarness.
+func resolveWorkerTransitionTarget(req apigen.TransitionPlatformWorker) (apigen.AgentHarness, error) {
+	target := strings.TrimSpace(req.Target)
+	hasTarget := target != ""
+	hasHarness := req.Harness != nil && !req.Harness.IsZero()
+	switch {
+	case hasTarget && hasHarness:
+		return apigen.AgentHarness{}, badRequest("specify either target or harness, not both")
+	case !hasTarget && !hasHarness:
+		return apigen.AgentHarness{}, badRequest("target or harness is required")
+	case hasHarness:
+		return *req.Harness, nil
+	default:
+		prefix, value, ok := strings.Cut(target, ":")
+		if !ok || prefix != "harness" {
+			return apigen.AgentHarness{}, badRequest("target must be a harness target (e.g. harness:CLAUDE or harness:AGY)")
+		}
+		h, err := apigen.ParseAgentHarness(value)
+		if err != nil {
+			return apigen.AgentHarness{}, badRequest("unknown harness target: " + target)
+		}
+		return h, nil
+	}
+}
+
 // transitionWorkerByHand is POST /projects/api/workers/{workerId}/transition.
 func (s Service) transitionWorkerByHand(ctx context.Context, c caller.Caller, id string, req apigen.TransitionPlatformWorker) (none apigen.PlatformWorker, _ error) {
-	if err := requireQueueKeeper(c); err != nil {
-		return none, err
+	if !c.Has(caller.System) {
+		if err := requireQueueKeeper(c); err != nil {
+			return none, err
+		}
 	}
 	reason := strings.TrimSpace(req.Reason)
 	if len(reason) > reasonMost {
 		return none, badRequest(fmt.Sprintf("reason must have at most %d characters", reasonMost))
 	}
-	if req.Harness.IsZero() {
-		return none, badRequest("harness is required")
+	targetHarness, err := resolveWorkerTransitionTarget(req)
+	if err != nil {
+		return none, err
 	}
 	id = strings.ToLower(strings.TrimSpace(id))
 	if !uuidShape.MatchString(id) {
@@ -68,7 +97,13 @@ func (s Service) transitionWorkerByHand(ctx context.Context, c caller.Caller, id
 	if target == nil {
 		return none, app.Errorf(http.StatusNotFound, "No such worker: %s", id)
 	}
-	ended, _, err := s.startWorkerTransition(ctx, *target, req.Harness, c.Name(), displayName(c), reason)
+	requestedBy, requestedByName := c.Name(), displayName(c)
+	if c.Has(caller.System) {
+		if forwarded := strings.TrimSpace(req.RequestedBy); forwarded != "" {
+			requestedBy, requestedByName = forwarded, forwarded
+		}
+	}
+	ended, _, err := s.startWorkerTransition(ctx, *target, targetHarness, requestedBy, requestedByName, reason)
 	if err != nil {
 		return none, err
 	}

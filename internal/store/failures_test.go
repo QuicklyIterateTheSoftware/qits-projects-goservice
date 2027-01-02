@@ -185,6 +185,7 @@ func TestADatabaseThatDoesNotAnswer(t *testing.T) {
 		"InsertNamedAgent":       func() error { return one(q.InsertNamedAgent(gone, store.InsertNamedAgentParams{})) },
 		"SetNamedAgentDemand":    func() error { return q.SetNamedAgentDemand(gone, store.SetNamedAgentDemandParams{}) },
 		"SetNamedAgentSessionID": func() error { return q.SetNamedAgentSessionID(gone, store.SetNamedAgentSessionIDParams{}) },
+		"SetNamedAgentHarness":   func() error { return one(q.SetNamedAgentHarness(gone, store.SetNamedAgentHarnessParams{})) },
 		"ListLeftDesks":          func() error { return one(q.ListLeftDesks(gone, "p")) },
 		"ListRooms":              func() error { return one(q.ListRooms(gone)) },
 		"DeleteProjectRefinements": func() error {

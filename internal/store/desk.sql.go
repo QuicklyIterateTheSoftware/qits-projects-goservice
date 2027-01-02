@@ -513,7 +513,7 @@ func (q *Queries) ListLeftDesks(ctx context.Context, home string) ([]ListLeftDes
 }
 
 const listNamedAgents = `-- name: ListNamedAgents :many
-select name, surface, session_id, last_demand_at from named_agent where project_id = $1 order by name
+select name, surface, session_id, last_demand_at, harness from named_agent where project_id = $1 order by name
 `
 
 type ListNamedAgentsRow struct {
@@ -521,6 +521,7 @@ type ListNamedAgentsRow struct {
 	Surface      string
 	SessionID    *string
 	LastDemandAt *time.Time
+	Harness      *string
 }
 
 func (q *Queries) ListNamedAgents(ctx context.Context, projectID string) ([]ListNamedAgentsRow, error) {
@@ -537,6 +538,7 @@ func (q *Queries) ListNamedAgents(ctx context.Context, projectID string) ([]List
 			&i.Surface,
 			&i.SessionID,
 			&i.LastDemandAt,
+			&i.Harness,
 		); err != nil {
 			return nil, err
 		}
@@ -660,6 +662,26 @@ type SetNamedAgentDemandParams struct {
 func (q *Queries) SetNamedAgentDemand(ctx context.Context, arg SetNamedAgentDemandParams) error {
 	_, err := q.db.Exec(ctx, setNamedAgentDemand, arg.ProjectID, arg.Name, arg.LastDemandAt)
 	return err
+}
+
+const setNamedAgentHarness = `-- name: SetNamedAgentHarness :execrows
+update named_agent set harness = $1::text
+where project_id = $2 and name = $3 and harness is distinct from $1::text
+`
+
+type SetNamedAgentHarnessParams struct {
+	Harness   string
+	ProjectID string
+	Name      string
+}
+
+// Persist the chosen harness for a named agent (e.g. refiner); nothing when that is what it was.
+func (q *Queries) SetNamedAgentHarness(ctx context.Context, arg SetNamedAgentHarnessParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setNamedAgentHarness, arg.Harness, arg.ProjectID, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setNamedAgentSessionID = `-- name: SetNamedAgentSessionID :exec

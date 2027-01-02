@@ -564,7 +564,8 @@ var stateSetups = map[string]stateSetup{
 	},
 	"a-ticket-with-a-branch-to-give-up":     branchToGiveUp,
 	"a-finished-ticket-with-a-stale-branch": staleBranches,
-	"a-queue-with-an-item-in-work":          queueAtWork,
+	"a-queue-with-an-item-in-work":                   queueAtWork,
+	"a-queue-with-a-worker-to-transition-by-target": queueAtWork,
 	"a-queue-that-is-off":                   projectOnly,
 	// Antigravity's turn is next, but nobody signed in there.
 	"a-queue-with-several-harnesses": func(t testing.TB, b *backend, state string) seeded {

@@ -24,6 +24,9 @@
   "memoryGrantItem": null,
   "waitsForQuota": null,
   "transitionTarget": "AGY",
+  "transitionTargetId": "harness:AGY",
+  "transitionTargetLabel": "Antigravity",
+  "transitionTargetKind": "HARNESS",
   "transitionStatus": "ENDING",
   "openItems": [
     {

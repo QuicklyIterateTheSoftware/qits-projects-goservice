@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"qits.wohlben.eu/qits-projects-goservice/internal/access"
+	"qits.wohlben.eu/qits-projects-goservice/internal/agentdefaults"
 	"qits.wohlben.eu/qits-projects-goservice/internal/apigen"
 	"qits.wohlben.eu/qits-projects-goservice/internal/app"
 	"qits.wohlben.eu/qits-projects-goservice/internal/assignees"
@@ -302,6 +303,9 @@ func (s Service) shownWorkers(ctx context.Context, workers ...workspaces.Worker)
 		if tr, ok := trByWorker[ids[i]]; ok {
 			if h, err := apigen.ParseAgentHarness(tr.TargetHarness); err == nil {
 				x.TransitionTarget = &h
+				x.TransitionTargetID = "harness:" + h.String()
+				x.TransitionTargetLabel = agentdefaults.HarnessDisplayName(h.String())
+				x.TransitionTargetKind = apigen.TransitionTargetKindHarness
 			}
 			status := tr.Status
 			x.TransitionStatus = &status

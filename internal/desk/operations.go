@@ -21,6 +21,11 @@ func (a API) StartAgent(ctx context.Context, call apigen.StartAgentCall) (apigen
 	return app.Refusals[apigen.StartAgentAnswer]{403: agentRefusal(apigen.StartAgent403), 404: agentRefusal(apigen.StartAgent404), 409: agentRefusal(apigen.StartAgent409), 500: agentRefusal(apigen.StartAgent500), 503: agentRefusal(apigen.StartAgent503)}.Of(a.startAgent(ctx, call))
 }
 
+// SetNamedAgentHarness answers PUT /projects/api/projects/{projectId}/agents/{name}/harness.
+func (a API) SetNamedAgentHarness(ctx context.Context, call apigen.SetNamedAgentHarnessCall) (apigen.SetNamedAgentHarnessAnswer, error) {
+	return app.Refusals[apigen.SetNamedAgentHarnessAnswer]{400: apigen.SetNamedAgentHarness400, 403: apigen.SetNamedAgentHarness403, 404: apigen.SetNamedAgentHarness404, 409: apigen.SetNamedAgentHarness409, 413: apigen.SetNamedAgentHarness413}.Of(a.setNamedAgentHarness(ctx, call))
+}
+
 // ListDeskTriggerMessages answers GET /projects/api/projects/{projectId}/desk-triggers.
 func (a API) ListDeskTriggerMessages(ctx context.Context, call apigen.ListDeskTriggerMessagesCall) (apigen.ListDeskTriggerMessagesAnswer, error) {
 	return app.Refusals[apigen.ListDeskTriggerMessagesAnswer]{400: apigen.ListDeskTriggerMessages400, 403: apigen.ListDeskTriggerMessages403, 404: apigen.ListDeskTriggerMessages404}.Of(a.listDeskTriggerMessages(ctx, call))

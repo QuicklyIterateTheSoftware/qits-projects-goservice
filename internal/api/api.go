@@ -227,7 +227,7 @@ var Routes = []Route{
 	op(apigen.OpListWorkers, Admin, AdminAgent, DeskAdmin, System, Agent, Desk),
 	op(apigen.OpCreateWorker, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpEndWorker, Admin, AdminAgent, DeskAdmin),
-	op(apigen.OpTransitionWorker, Admin, AdminAgent, DeskAdmin),
+	op(apigen.OpTransitionWorker, Admin, AdminAgent, DeskAdmin, System),
 	op(apigen.OpDeleteWork, Admin, AdminAgent, DeskAdmin, Agent, Desk),
 	// IdeaController.
 	op(apigen.OpListIdeas, Admin, AdminAgent, DeskAdmin, Agent, System),
@@ -309,6 +309,7 @@ var Routes = []Route{
 	op(apigen.OpListAgents, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpPromptAgent, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpStartAgent, Admin, AdminAgent, DeskAdmin),
+	op(apigen.OpSetNamedAgentHarness, Admin, AdminAgent, DeskAdmin),
 	op(apigen.OpGetAgentLastAnswer, Admin, AdminAgent, DeskAdmin),
 	// ProjectDeskTriggersController.
 	op(apigen.OpListDeskTriggerMessages, Admin, AdminAgent, DeskAdmin, System, Agent),
