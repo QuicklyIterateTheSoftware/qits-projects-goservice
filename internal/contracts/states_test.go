@@ -208,7 +208,7 @@ func (b *backend) create(who string, body map[string]any) item {
 // ticket is Java's ticket(project, title): a BUG with the seeded impetus and the criteria.
 func (b *backend) ticket(p project, title string) item {
 	return b.create(seederName, map[string]any{"archetype": "TICKET", "project": p.id, "title": title,
-		"impetus": "Seeded work.", "ticketType": "BUG", "acceptanceCriteria": criteria})
+		"impetus": "Seeded work.", "ticketType": "BUG", "assignee": nil, "acceptanceCriteria": criteria})
 }
 
 // fullTicket is EntityWrite.ticket(title, impetus, description, type, assignee) with the criteria.

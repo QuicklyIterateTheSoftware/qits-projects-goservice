@@ -3,6 +3,7 @@ package work_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -146,7 +147,7 @@ func TestRefinerNoStartRefinedAutoAdvance(t *testing.T) {
 	// 1. Pre-approved refiner item moved REPORTED -> REFINED does NOT auto-advance.
 	imp := f.must(201, "POST", "/work", f.admin, map[string]any{
 		"archetype": "TICKET", "project": "alpha", "title": "Refiner held",
-		"ticketType": "IMPROVEMENT", "impetus": "i", "acceptanceCriteria": []string{"AC 1"},
+		"ticketType": "IMPROVEMENT", "impetus": "i", "assignee": work.RefinerAssignee, "acceptanceCriteria": []string{"AC 1"},
 	})
 	iq, iid := str(imp, "qualifiedId"), f.idOf(imp)
 	f.set(iid, "pre_approved_by", "delivery desk (start-refined, .config/qits/project.yml)")
@@ -318,7 +319,7 @@ func TestRefinerAtomicUnassignToReadyForDev(t *testing.T) {
 	// 4. EPIC with REPORTED, REFINED, and DROPPED descendants carries REPORTED and REFINED to READY_FOR_DEV.
 	epic := f.must(201, "POST", "/work", f.admin, map[string]any{
 		"archetype": "EPIC", "project": "alpha", "title": "Refiner epic",
-		"acceptanceCriteria": []string{"Epic AC"}, "inspiredBy": "idea-ref",
+		"assignee": work.RefinerAssignee, "acceptanceCriteria": []string{"Epic AC"}, "inspiredBy": "idea-ref",
 	})
 	eq := str(epic, "qualifiedId")
 	feat1 := f.child(eq, "Feat 1", nil)
@@ -362,7 +363,7 @@ func TestRefinerAtomicUnassignToReadyForDev(t *testing.T) {
 	// 5. Reassigning from refiner to another holder stays at REPORTED without forcing READY_FOR_DEV.
 	reassigned := f.must(201, "POST", "/work", f.admin, map[string]any{
 		"archetype": "TICKET", "project": "alpha", "title": "Reassign me",
-		"ticketType": "IMPROVEMENT", "impetus": "i", "acceptanceCriteria": []string{"AC"},
+		"ticketType": "IMPROVEMENT", "impetus": "i", "assignee": work.RefinerAssignee, "acceptanceCriteria": []string{"AC"},
 	})
 	rq := str(reassigned, "qualifiedId")
 	gotRe := f.must(200, "PATCH", "/work/"+rq, f.admin, map[string]any{
@@ -497,6 +498,247 @@ func TestRefinerExcludedFromQueueOrphansIdentifyEndedAndLoads(t *testing.T) {
 			t.Fatalf("CountOpenByHolder included refiner agent: %+v", r)
 		}
 	}
+}
+
+func TestCreateWithAcceptanceCriteriaAutoReadyForDev(t *testing.T) {
+	itemBody := func(kind, title string, extra map[string]any) map[string]any {
+		body := map[string]any{"project": "alpha", "title": title}
+		if kind == "EPIC" {
+			body["archetype"] = "EPIC"
+		} else {
+			body["archetype"] = "TICKET"
+			body["ticketType"] = kind
+			body["impetus"] = "why"
+		}
+		for k, v := range extra {
+			body[k] = v
+		}
+		return body
+	}
+
+	// 1. EPIC, IMPROVEMENT, BUG, MAINTENANCE with acceptanceCriteria + no assignee
+	// by person (qits:admin), qits:admin-agent, and serving delivery desk (start_refined = true)
+	// mint at READY_FOR_DEV, unassigned, statusBefore: null, EntityCreated at READY_FOR_DEV,
+	// no EntityAssigned, CREATE audit snapshot at READY_FOR_DEV, and immediately in queue.next
+	// (no 5-minute REPORTED cooldown).
+	t.Run("approving callers mint at READY_FOR_DEV and enter queue.next immediately", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeDry)
+		u.capacity(0) // keep eligible items in queue.next rather than dry-assigning to a worker
+		t.Cleanup(work.SetNewFor(5 * time.Minute))
+		u.platformProject()
+		u.delivery("p-qits", true, true)
+		u.delivery(u.alpha, true, true)
+
+		adminAgent := u.env.Idp.Mint(t, "qits:agent", "qits:admin-agent")
+		deskTok := u.env.Idp.MintClaims(t, map[string]any{"project": u.alpha}, "qits:desk", "qits:agent")
+
+		callers := []struct {
+			name string
+			tok  string
+		}{
+			{"person", u.admin},
+			{"admin-agent", adminAgent},
+			{"serving-desk", deskTok},
+			{"platform-desk", u.platformDesk()},
+		}
+		kinds := []string{"EPIC", "IMPROVEMENT", "BUG", "MAINTENANCE"}
+
+		var expectedNext []string
+		for _, tc := range callers {
+			for _, kind := range kinds {
+				u.env.Bus.Reset()
+				created := u.must(201, "POST", "/work", tc.tok, itemBody(kind, tc.name+" "+kind, map[string]any{
+					"acceptanceCriteria": []string{"It works."},
+				}))
+				qid := str(created, "qualifiedId")
+				if created["assignee"] != nil || created["assigneeType"] != nil || created["assigneeId"] != nil {
+					t.Fatalf("%s/%s: expected unassigned, got %v", tc.name, kind, created)
+				}
+				if str(created, "status") != "READY_FOR_DEV" {
+					t.Fatalf("%s/%s: status = %v, want READY_FOR_DEV", tc.name, kind, created["status"])
+				}
+				if created["statusBefore"] != nil {
+					t.Fatalf("%s/%s: statusBefore = %v, want nil", tc.name, kind, created["statusBefore"])
+				}
+				if names := u.env.Bus.Names(); len(names) != 1 || names[0] != "EntityCreated" {
+					t.Fatalf("%s/%s: events = %v, want [EntityCreated]", tc.name, kind, names)
+				}
+				if p := u.payload(0); p["status"] != "READY_FOR_DEV" {
+					t.Fatalf("%s/%s: EntityCreated status = %v, want READY_FOR_DEV", tc.name, kind, p["status"])
+				}
+				var auditStatus string
+				if err := u.env.Deps.DB.QueryRow(context.Background(),
+					`select snapshot::jsonb->>'status' from audit_entry where entity_id = $1 and operation = 'CREATE'`,
+					u.idOf(created)).Scan(&auditStatus); err != nil || auditStatus != "READY_FOR_DEV" {
+					t.Fatalf("%s/%s: CREATE audit status = %q err=%v, want READY_FOR_DEV", tc.name, kind, auditStatus, err)
+				}
+				expectedNext = append(expectedNext, qid)
+			}
+		}
+
+		// A freshly created REPORTED ticket is still held back by the 5-minute cooldown,
+		// while all READY_FOR_DEV items are immediately in queue.next.
+		reported := u.must(201, "POST", "/work", u.admin, itemBody("BUG", "Fresh reported", nil))
+		u.pass()
+		gotNext := strings.Fields(u.named("next"))
+		slices.Sort(gotNext)
+		slices.Sort(expectedNext)
+		want(t, strings.Join(gotNext, " "), strings.Join(expectedNext, " "))
+		want(t, u.named("heldUp"), str(reported, "qualifiedId"))
+	})
+
+	// 2. Non-approving callers (plain qits:agent, worker, delivery desk with start_refined = false)
+	// return 201, assignee: null (NOT refiner), status: REPORTED.
+	t.Run("non-approving callers leave unassigned at REPORTED", func(t *testing.T) {
+		f := setup(t)
+		f.platformProject()
+		f.delivery("p-qits", true, true)
+		f.delivery(f.alpha, true, false)
+
+		h := f.holders()
+		workerID := testkit.HolderID("worker-create")
+		h.AddAgent(workspaces.LiveAgent{AgentID: workerID, Name: "worker-create", Kind: workspaces.KindWorker})
+
+		plainAgent := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "sub": "tok-plain"}, "qits:agent")
+		workerTok := f.env.Idp.MintClaims(t, map[string]any{
+			"context_kind": "workspace", "agent": workerID, "sub": "tok-workspace-agent-worker-create",
+		}, "qits:agent")
+		deskOff := f.env.Idp.MintClaims(t, map[string]any{"project": f.alpha, "sub": "tok-desk-off"}, "qits:desk", "qits:agent")
+
+		for _, tc := range []struct {
+			name string
+			tok  string
+		}{
+			{"plain-agent", plainAgent},
+			{"worker", workerTok},
+			{"desk-start-refined-off", deskOff},
+		} {
+			for _, kind := range []string{"EPIC", "IMPROVEMENT", "BUG", "MAINTENANCE"} {
+				f.env.Bus.Reset()
+				created := f.must(201, "POST", "/work", tc.tok, itemBody(kind, tc.name+" "+kind, map[string]any{
+					"acceptanceCriteria": []string{"It works."},
+				}))
+				if created["assignee"] != nil || created["assigneeType"] != nil || created["assigneeId"] != nil {
+					t.Fatalf("%s/%s: expected unassigned (not refiner), got %v", tc.name, kind, created)
+				}
+				if str(created, "status") != "REPORTED" {
+					t.Fatalf("%s/%s: status = %v, want REPORTED", tc.name, kind, created["status"])
+				}
+				if names := f.env.Bus.Names(); len(names) != 1 || names[0] != "EntityCreated" {
+					t.Fatalf("%s/%s: events = %v, want [EntityCreated]", tc.name, kind, names)
+				}
+				if p := f.payload(0); p["status"] != "REPORTED" {
+					t.Fatalf("%s/%s: EntityCreated status = %v, want REPORTED", tc.name, kind, p["status"])
+				}
+			}
+		}
+	})
+
+	// 3. Explicit assignee fields (null, "dev", "refiner" without live refiner, "user:refiner")
+	// + acceptanceCriteria honor assignee and stay at REPORTED.
+	t.Run("explicit assignee honors holder and stays REPORTED", func(t *testing.T) {
+		f := setup(t)
+		h := f.holders()
+		h.AddUser("dev")
+		h.AddUser(work.RefinerAssignee)
+
+		for _, kind := range []string{"EPIC", "IMPROVEMENT", "BUG", "MAINTENANCE"} {
+			nullItem := f.must(201, "POST", "/work", f.admin, itemBody(kind, "null "+kind, map[string]any{
+				"assignee": nil, "acceptanceCriteria": []string{"AC"},
+			}))
+			if nullItem["assignee"] != nil || str(nullItem, "status") != "REPORTED" {
+				t.Fatalf("%s assignee:null -> %v", kind, nullItem)
+			}
+
+			devItem := f.must(201, "POST", "/work", f.admin, itemBody(kind, "dev "+kind, map[string]any{
+				"assignee": "dev", "acceptanceCriteria": []string{"AC"},
+			}))
+			if str(devItem, "assignee") != "dev" || str(devItem, "status") != "REPORTED" {
+				t.Fatalf("%s assignee:dev -> %v", kind, devItem)
+			}
+
+			// Bare "refiner" works name-only even with no live refiner agent and a user named "refiner".
+			refItem := f.must(201, "POST", "/work", f.admin, itemBody(kind, "refiner "+kind, map[string]any{
+				"assignee": work.RefinerAssignee, "acceptanceCriteria": []string{"AC"},
+			}))
+			if str(refItem, "assignee") != work.RefinerAssignee || refItem["assigneeType"] != nil || refItem["assigneeId"] != nil ||
+				str(refItem, "status") != "REPORTED" {
+				t.Fatalf("%s assignee:refiner -> %v", kind, refItem)
+			}
+			if claimed := f.row(f.idOf(refItem), "assignee_claimed"); claimed != true {
+				t.Fatalf("%s assignee:refiner claimed = %v, want true", kind, claimed)
+			}
+
+			// Prefixed "user:refiner" still resolves through directory lookup as a USER.
+			userRef := f.must(201, "POST", "/work", f.admin, itemBody(kind, "user-refiner "+kind, map[string]any{
+				"assignee": "user:" + work.RefinerAssignee, "acceptanceCriteria": []string{"AC"},
+			}))
+			if str(userRef, "assignee") != work.RefinerAssignee || str(userRef, "assigneeType") != "USER" ||
+				userRef["assigneeId"] == nil || str(userRef, "status") != "REPORTED" {
+				t.Fatalf("%s assignee:user:refiner -> %v", kind, userRef)
+			}
+		}
+	})
+
+	// 4. Omitted acceptanceCriteria, acceptanceCriteria: null, acceptanceCriteria: []
+	// preserve qits-6152/6153 behavior: EPIC/IMPROVEMENT auto-assign to refiner at REPORTED,
+	// BUG/MAINTENANCE stay unassigned at REPORTED.
+	t.Run("missing or empty acceptanceCriteria preserve refiner defaults", func(t *testing.T) {
+		f := setup(t)
+		variants := []struct {
+			name  string
+			extra map[string]any
+		}{
+			{"omitted", nil},
+			{"null", map[string]any{"acceptanceCriteria": nil}},
+			{"empty", map[string]any{"acceptanceCriteria": []string{}}},
+		}
+		for _, v := range variants {
+			for _, kind := range []string{"EPIC", "IMPROVEMENT"} {
+				got := f.must(201, "POST", "/work", f.admin, itemBody(kind, v.name+" "+kind, v.extra))
+				if str(got, "assignee") != work.RefinerAssignee || got["assigneeType"] != nil || got["assigneeId"] != nil ||
+					str(got, "status") != "REPORTED" {
+					t.Fatalf("%s/%s: got %v, want refiner at REPORTED", v.name, kind, got)
+				}
+			}
+			for _, kind := range []string{"BUG", "MAINTENANCE"} {
+				got := f.must(201, "POST", "/work", f.admin, itemBody(kind, v.name+" "+kind, v.extra))
+				if got["assignee"] != nil || str(got, "status") != "REPORTED" {
+					t.Fatalf("%s/%s: got %v, want unassigned at REPORTED", v.name, kind, got)
+				}
+			}
+		}
+	})
+
+	// 5. Create with acceptanceCriteria + unmet needs -> READY_FOR_DEV, blocked: true,
+	// blockSource: UNMET_NEEDS, held out of queue.next.
+	t.Run("acceptanceCriteria with unmet needs mints READY_FOR_DEV blocked and held out of queue.next", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeDry)
+		u.capacity(0)
+		t.Cleanup(work.SetNewFor(5 * time.Minute))
+
+		dep := u.ticket("alpha", "Prerequisite")
+		dq := str(dep, "qualifiedId")
+		needy := u.must(201, "POST", "/work", u.admin, itemBody("IMPROVEMENT", "Needs dep", map[string]any{
+			"acceptanceCriteria": []string{"Works after dep."},
+			"needs":              []any{map[string]any{"item": dq, "status": "DONE"}},
+		}))
+		nq := str(needy, "qualifiedId")
+		if str(needy, "status") != "READY_FOR_DEV" || needy["assignee"] != nil ||
+			needy["blocked"] != true || needy["blockSource"] != "UNMET_NEEDS" {
+			t.Fatalf("needy create: %v", needy)
+		}
+
+		// Also create an unblocked READY_FOR_DEV item to contrast queue.next vs held out.
+		free := u.must(201, "POST", "/work", u.admin, itemBody("IMPROVEMENT", "Ready now", map[string]any{
+			"acceptanceCriteria": []string{"Works right away."},
+		}))
+		u.pass()
+		want(t, u.named("next"), str(free, "qualifiedId"))
+		if strings.Contains(u.named("next"), nq) {
+			t.Fatalf("needy item %s should be held out of queue.next: %s", nq, u.named("next"))
+		}
+	})
 }
 
 func derefStr(s *string) string {

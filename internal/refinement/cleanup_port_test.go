@@ -23,7 +23,7 @@ func TestEpicResolutionDiscardsTheRoom(t *testing.T) {
 	room := func(id string) string { return roomID(f.open(id)) }
 	epic := func(title string) string {
 		return f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "EPIC", "project": "p-alpha", "title": title,
-			"acceptanceCriteria": []string{"it works"}})["qualifiedId"].(string)
+			"assignee": nil, "acceptanceCriteria": []string{"it works"}})["qualifiedId"].(string)
 	}
 	move := func(qid, target string, want int) map[string]any {
 		return f.must(want, "POST", "/work/"+qid+"/status", f.admin, statusBody(target))

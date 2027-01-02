@@ -682,7 +682,7 @@ func TestPutAndBatchTransitionDiscardTheRoomOfAResolvedItem(t *testing.T) {
 	f := setup(t)
 	ticket := func(title string) (qid, id string) {
 		created := f.must(201, "POST", "/work", f.admin, map[string]any{"archetype": "TICKET", "project": "p-alpha", "title": title,
-			"impetus": "it broke", "ticketType": "BUG", "acceptanceCriteria": []string{"works"}})
+			"impetus": "it broke", "ticketType": "BUG", "assignee": nil, "acceptanceCriteria": []string{"works"}})
 		qid = created["qualifiedId"].(string)
 		f.open(qid)
 		if err := f.env.Deps.DB.QueryRow(bg, "select id from entity where project_id = 'p-alpha' and number = $1", created["number"]).Scan(&id); err != nil {

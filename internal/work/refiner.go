@@ -36,6 +36,30 @@ func autoAssignsRefiner(archetype string, ticketType *string) bool {
 		(archetype == apigen.ArchetypeTicket.String() && deref(ticketType) == "IMPROVEMENT")
 }
 
+// autoAdvancesOnCreate reports whether a newly created item of archetype with
+// acceptance criteria skips Refiner auto-assignment and attempts to start at
+// READY_FOR_DEV.
+func autoAdvancesOnCreate(archetype string, criteria []string) bool {
+	return lifecycle.RunsPhases(archetype) && len(criteria) > 0
+}
+
+// canCreateReadyForDev reports whether c may mint r straight at READY_FOR_DEV
+// by evaluating the REFINED -> READY_FOR_DEV gates on r. Real errors are
+// propagated; any gate refusal answers (false, nil).
+func (s Service) canCreateReadyForDev(ctx context.Context, q *store.Queries, r *row, c caller.Caller) (bool, error) {
+	m := s.moverOf(ctx, c, r.ProjectID, true)
+	for _, gate := range lifecycle.GatesOn(r.Archetype, lifecycle.Refined, lifecycle.ReadyForDev) {
+		why, err := s.gateRefusal(ctx, q, gate, r, m)
+		if err != nil {
+			return false, err
+		}
+		if why != "" {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
 // acceptanceCriteriaOptional reports whether e may pass the ACCEPTANCE_CRITERIA
 // gate without acceptance criteria (BUG and MAINTENANCE tickets).
 func acceptanceCriteriaOptional(e store.Entity) bool {

@@ -408,10 +408,17 @@ func (s Service) create(ctx context.Context, c caller.Caller, body ojson.Object)
 		if why := h.refusal(); why != "" {
 			return Item{}, badRequest(why)
 		}
-		if !h.any && autoAssignsRefiner(archetype, w.ticketType) {
+		switch {
+		case !h.any && autoAdvancesOnCreate(archetype, w.criteria):
+			w.autoReady = true
+		case !h.any && autoAssignsRefiner(archetype, w.ticketType):
 			w.holder = holderChange{verdict: setNameOnly, to: assignees.Holder{Name: RefinerAssignee}}
-		} else if w.holder, err = s.find(ctx, h.against(held{}), h, held{}, projectID); err != nil {
-			return Item{}, err
+		case h.typ == nil && h.id == nil && isRefinerName(h.name):
+			w.holder = holderChange{verdict: setNameOnly, to: assignees.Holder{Name: RefinerAssignee}}
+		default:
+			if w.holder, err = s.find(ctx, h.against(held{}), h, held{}, projectID); err != nil {
+				return Item{}, err
+			}
 		}
 	}
 	made, err := s.insert(ctx, c, archetype, under, w, needs)
@@ -438,6 +445,7 @@ type newRow struct {
 	inspiredBy, relatedTo, errorIssue                     *string
 	criteria, tags                                        []string
 	holder                                                holderChange
+	autoReady                                             bool
 	// right is what lets the caller put the item below its parent.
 	right access.Right
 	// also, when set, runs in the item's transaction, with the item's id.
@@ -572,6 +580,15 @@ func (s Service) insert(ctx context.Context, c caller.Caller, archetype, under s
 	if r.Archetype != apigen.ArchetypeIssue.String() {
 		if err := requireTextLength("description", r.Description, lifecycle.DescriptionLimit); err != nil {
 			return nil, err
+		}
+	}
+	if w.autoReady {
+		ok, err := s.canCreateReadyForDev(ctx, q, r, c)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			r.Status = lifecycle.ReadyForDev
 		}
 	}
 	if v := lifecycle.Validate(archetype, present(r), r.Status, true); len(v) > 0 {
