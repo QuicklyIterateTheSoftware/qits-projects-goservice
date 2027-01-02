@@ -839,11 +839,6 @@ func (q *Queries) ListQueueEntities(ctx context.Context) ([]ListQueueEntitiesRow
 
 const listQueuePast = `-- name: ListQueuePast :many
 select e.id,
-    coalesce((select x.type from (
-        select a.changed_at, a.id, case when a.snapshot like '{%' then a.snapshot::json ->> 'assignee' end as holder,
-            case when a.snapshot like '{%' then a.snapshot::json ->> 'assigneeType' end as type
-        from audit_entry a where a.entity_type = e.archetype and a.entity_id = e.id) x
-        where x.holder is not null order by x.changed_at desc, x.id desc limit 1), '') = 'AGENT' as of_agent,
     greatest(e.created_at, (select max(a.changed_at) from audit_entry a
         where a.entity_type = e.archetype and a.entity_id = e.id and a.changed_by = e.created_by))::timestamptz as written_at
 from entity e where e.id = any($1::text[])
@@ -851,12 +846,10 @@ from entity e where e.id = any($1::text[])
 
 type ListQueuePastRow struct {
 	ID        string
-	OfAgent   bool
 	WrittenAt time.Time
 }
 
-// What the history says of the items: whether an agent held each one last, and
-// when its author last wrote it. A holder without a type is an old name.
+// When each item's author last wrote it, for the cooldown on new REPORTED items.
 func (q *Queries) ListQueuePast(ctx context.Context, entityIds []string) ([]ListQueuePastRow, error) {
 	rows, err := q.db.Query(ctx, listQueuePast, entityIds)
 	if err != nil {
@@ -866,7 +859,7 @@ func (q *Queries) ListQueuePast(ctx context.Context, entityIds []string) ([]List
 	var items []ListQueuePastRow
 	for rows.Next() {
 		var i ListQueuePastRow
-		if err := rows.Scan(&i.ID, &i.OfAgent, &i.WrittenAt); err != nil {
+		if err := rows.Scan(&i.ID, &i.WrittenAt); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -87,14 +87,8 @@ select * from item_hold where entity_id = any(@entity_ids::text[]) and given_bac
 update item_hold set told_at = @at where id = @id and told_at is null;
 
 -- name: ListQueuePast :many
--- What the history says of the items: whether an agent held each one last, and
--- when its author last wrote it. A holder without a type is an old name.
+-- When each item's author last wrote it, for the cooldown on new REPORTED items.
 select e.id,
-    coalesce((select x.type from (
-        select a.changed_at, a.id, case when a.snapshot like '{%' then a.snapshot::json ->> 'assignee' end as holder,
-            case when a.snapshot like '{%' then a.snapshot::json ->> 'assigneeType' end as type
-        from audit_entry a where a.entity_type = e.archetype and a.entity_id = e.id) x
-        where x.holder is not null order by x.changed_at desc, x.id desc limit 1), '') = 'AGENT' as of_agent,
     greatest(e.created_at, (select max(a.changed_at) from audit_entry a
         where a.entity_type = e.archetype and a.entity_id = e.id and a.changed_by = e.created_by))::timestamptz as written_at
 from entity e where e.id = any(@entity_ids::text[]);

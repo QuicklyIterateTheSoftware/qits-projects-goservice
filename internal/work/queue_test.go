@@ -1148,68 +1148,200 @@ func (u *queued) desk(items ...string) []string {
 	return out
 }
 
-// What people work on without an assignee stays theirs: past READY_FOR_DEV the
-// queue takes only what an agent held last (qits-5422, check 1).
-func TestTheQueueLeavesPeoplesWorkAlone(t *testing.T) {
-	u := queue(t, apigen.WorkQueueModeOn)
-	u.h.AddAgent(workspaces.LiveAgent{Name: "adhoc-x", Kind: "ADHOC"})
-	nobody, person, verified, back, after := u.item("alpha", "Nobody's", ""), u.item("alpha", "A person's", ""),
-		u.item("alpha", "Left at VERIFIED", ""), u.item("alpha", "Given back", ""), u.item("alpha", "A person took it over", "")
-	for _, q := range []string{person, verified, back, after} {
-		u.hand(q, "adhoc-x")
-	}
-	u.give(person, "dana")
-	u.give(person, nil)
-	u.moved("VERIFIED", verified)
-	u.give(verified, nil)
-	u.give(back, nil)
-	u.give(after, nil)
-	u.give(after, "dana")
-	u.give(after, nil)
+// Unassigned items in IMPLEMENTING, IMPLEMENTED, and VERIFYING enter the queue
+// normally regardless of who held them before, without any note, and do not
+// wait for the REPORTED newFor cooldown (qits-6178).
+func TestUnassignedInProgressItemsAreQueued(t *testing.T) {
 	for _, status := range []string{"IMPLEMENTING", "IMPLEMENTED", "VERIFYING"} {
-		u.moved(status, nobody, person, verified, back, after)
-		u.pass()
-		want(t, u.holderOf(nobody)+u.holderOf(person)+u.holderOf(after), "")
-		want(t, u.heldUp(nobody), "work on it has begun, but no agent held it last. The queue leaves it alone, in case somebody is still on it. "+
-			"To give it to a worker, assign it to that worker by hand")
-		want(t, u.holderOf(back)+u.holderOf(verified), "worker-1worker-1")
+		t.Run(status, func(t *testing.T) {
+			u := queue(t, apigen.WorkQueueModeOn)
+			u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+			busy := u.item("alpha", "Busy", "")
+			u.pass()
+			want(t, u.holderOf(busy), "worker-1")
+
+			u.h.AddAgent(workspaces.LiveAgent{Name: "adhoc-x", Kind: "ADHOC"})
+			never := u.item("alpha", "Never assigned", "")
+			byUser := u.item("alpha", "Held by user", "")
+			userAfterAgent := u.item("alpha", "User took over", "")
+			agentReturned := u.item("alpha", "Agent returned", "")
+			agentNoReturn := u.item("alpha", "Agent without return mark", "")
+
+			u.give(byUser, "dana")
+			u.give(byUser, nil)
+
+			u.hand(userAfterAgent, "adhoc-x")
+			u.give(userAfterAgent, nil)
+			u.give(userAfterAgent, "dana")
+			u.give(userAfterAgent, nil)
+
+			u.hand(agentReturned, "adhoc-x")
+			u.give(agentReturned, nil)
+
+			u.hand(agentNoReturn, "adhoc-x")
+			u.give(agentNoReturn, nil)
+			u.set(u.idOf(m{"qualifiedId": agentNoReturn}), "returned_at", nil)
+
+			all := []string{never, byUser, userAfterAgent, agentReturned, agentNoReturn}
+			u.moved(status, all...)
+
+			// While worker-1 is full, all five sit in queue.next with nil note and none in heldUp.
+			u.pass()
+			want(t, u.named("heldUp"), "")
+			notes := map[string]any{}
+			for _, e := range u.page()["next"].([]any) {
+				row := e.(map[string]any)
+				notes[str(row, "qualifiedId")] = row["note"]
+			}
+			want(t, len(notes), len(all))
+			for _, q := range all {
+				if note, ok := notes[q]; !ok || note != nil {
+					t.Errorf("%s (%s): expected in next with nil note, got ok=%v note=%v", q, status, ok, note)
+				}
+			}
+
+			// Once worker-1 has room, all five are assigned.
+			u.sets(m{"perWorker": 6})
+			u.pass()
+			for _, q := range all {
+				want(t, u.holderOf(q), "worker-1")
+			}
+		})
 	}
-	// Before that status nobody has begun.
-	u.moved("READY_FOR_DEV", nobody, person)
-	u.pass()
-	want(t, u.holderOf(nobody)+u.holderOf(person), "worker-1worker-1")
+
+	t.Run("no newFor cooldown past REPORTED", func(t *testing.T) {
+		u := queue(t, apigen.WorkQueueModeOn)
+		t.Cleanup(work.SetNewFor(5 * time.Minute))
+		reported := u.item("alpha", "Fresh reported", "")
+		impl := u.item("alpha", "Fresh implementing", "")
+		impled := u.item("alpha", "Fresh implemented", "")
+		verif := u.item("alpha", "Fresh verifying", "")
+		u.moved("IMPLEMENTING", impl)
+		u.moved("IMPLEMENTED", impled)
+		u.moved("VERIFYING", verif)
+
+		u.pass()
+		want(t, u.holderOf(reported), "")
+		want(t, strings.HasPrefix(u.heldUp(reported), "it is new: until "), true)
+		want(t, u.holderOf(impl), "worker-1")
+		want(t, u.holderOf(impled), "worker-1")
+		want(t, u.holderOf(verif), "worker-1")
+		want(t, u.heldUp(impl)+u.heldUp(impled)+u.heldUp(verif), "")
+	})
 }
 
-// What the page says of begun items: one that no agent held is left alone until
-// somebody assigns it to a worker, also to a full one, and then it is the queue's.
-func TestTheWayOutForABegunItem(t *testing.T) {
+// Other queue guards still exclude or hold back in-progress items (qits-6178).
+func TestInProgressItemsKeepOtherQueueGuards(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	id := func(q string) string { return u.idOf(m{"qualifiedId": q}) }
+
+	dep := u.item("alpha", "Dependency", "")
+	u.moved("REFINED", dep)
+
+	userHeld := u.item("alpha", "User held", "")
+	u.store(id(userHeld), "dana", "USER", testkit.HolderID("dana"))
+	u.moved("IMPLEMENTING", userHeld)
+
+	blocked := u.item("alpha", "Blocked", "")
+	u.set(id(blocked), "blocked", true)
+	u.moved("IMPLEMENTING", blocked)
+
+	unmetNeed := u.item("alpha", "Unmet need", "")
+	u.must(200, "PATCH", "/work/"+unmetNeed, u.admin, m{"needs": []m{{"item": dep, "status": "DONE"}}})
+	u.moved("IMPLEMENTED", unmetNeed)
+
+	reserved := u.item("alpha", "Reserved", "")
+	u.must(200, "PATCH", "/work/"+reserved, u.admin, m{"tags": []string{"RESERVED_FOR_HUMAN"}})
+	u.moved("VERIFYING", reserved)
+
+	condition := u.item("alpha", "Condition", "")
+	u.must(200, "PATCH", "/work/"+condition, u.admin, m{"tags": []string{"CONDITION"}})
+	u.moved("IMPLEMENTING", condition)
+
+	extBranch := u.item("alpha", "External branch", "")
+	u.moved("IMPLEMENTING", extBranch)
+	u.led.at("external/"+extBranch, "PUSHED")
+
+	standing := u.item("alpha", "Standing agent", "")
+	u.moved("IMPLEMENTED", standing)
+	u.h.AddAgent(workspaces.LiveAgent{EntityID: standing, Kind: workspaces.KindWork})
+
+	u.pass()
+	want(t, u.holderOf(userHeld), "dana")
+	for _, q := range []string{blocked, unmetNeed, reserved, condition, extBranch, standing} {
+		want(t, u.holderOf(q), "")
+	}
+	want(t, u.named("next"), "")
+	want(t, u.heldUp(extBranch), "others work on it, on the branch external/"+extBranch+" in beta-b, so it is left to them")
+	want(t, u.heldUp(standing), "an agent of its own stands on it")
+
+	// Return-loop throttle (returnsMost) still holds back an in-progress item.
+	loop := u.item("alpha", "Return loop", "")
+	u.moved("VERIFYING", loop)
+	for range 3 {
+		u.pass()
+		u.runs()
+		want(t, u.holderOf(loop), "worker-1")
+		u.give(loop, nil)
+	}
+	u.pass()
+	want(t, u.holderOf(loop), "")
+	want(t, strings.HasPrefix(u.heldUp(loop), "it was left to nobody 3 times within a day"), true)
+}
+
+// Unassigned IMPLEMENTING, IMPLEMENTED, and VERIFYING items sort in queue.next
+// by the standard order (returned -> BUG -> priority desc -> oldest created_at)
+// alongside READY_FOR_DEV and REPORTED items, with nil notes (qits-6178).
+func TestInProgressItemsFollowStandardQueueOrdering(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
-	busy := u.item("alpha", "In work", "")
+	id := func(q string) string { return u.idOf(m{"qualifiedId": q}) }
+
+	busy := u.item("alpha", "Busy", "")
 	u.pass()
 	want(t, u.holderOf(busy), "worker-1")
-	begun := u.item("alpha", "Begun", "")
-	fresh := u.item("alpha", "Not begun", "")
-	u.moved("IMPLEMENTING", begun)
-	u.moved("READY_FOR_DEV", fresh)
-	u.pass()
-	want(t, u.heldUp(begun), "work on it has begun, but no agent held it last. The queue leaves it alone, in case somebody is still on it. "+
-		"To give it to a worker, assign it to that worker by hand")
 
-	u.hand(begun, "worker-1")
-	u.pass()
-	want(t, u.holderOf(begun)+u.heldUp(begun), "worker-1")
+	u.after(time.Minute)
+	bugOld := u.item("alpha", "Old implementing bug", "")
+	u.moved("IMPLEMENTING", bugOld)
 
-	u.give(begun, nil)
-	u.set(u.idOf(m{"qualifiedId": begun}), "returned_at", nil) // as from before returns were marked
+	u.after(time.Minute)
+	epicOld := str(u.epic("alpha", "Old reported epic"), "qualifiedId")
+	u.set(id(epicOld), "priority", 2)
+
+	u.after(time.Minute)
+	bugNew := u.item("alpha", "New ready bug", "")
+	u.moved("READY_FOR_DEV", bugNew)
+
+	u.after(time.Minute)
+	bugHigh := u.item("alpha", "High verifying bug", "")
+	u.set(id(bugHigh), "priority", 5)
+	u.moved("VERIFYING", bugHigh)
+
+	u.after(time.Minute)
+	epicNew := str(u.epic("alpha", "New implemented epic"), "qualifiedId")
+	u.set(id(epicNew), "priority", 2)
+	u.moved("IMPLEMENTED", epicNew)
+
+	u.after(time.Minute)
+	epicHigh := str(u.epic("alpha", "High implementing epic"), "qualifiedId")
+	u.set(id(epicHigh), "priority", 9)
+	u.moved("IMPLEMENTING", epicHigh)
+
+	u.after(time.Minute)
+	retEpic := str(u.epic("alpha", "Returned implemented epic"), "qualifiedId")
+	u.set(id(retEpic), "priority", 1)
+	u.set(id(retEpic), "returned_at", u.now)
+	u.moved("IMPLEMENTED", retEpic)
+
 	u.pass()
-	want(t, u.heldUp(begun), "")
-	notes := map[string]any{}
+	want(t, u.named("heldUp"), "")
+	want(t, u.named("next"), strings.Join([]string{retEpic, bugHigh, bugOld, bugNew, epicHigh, epicOld, epicNew}, " "))
 	for _, e := range u.page()["next"].([]any) {
-		notes[str(e.(map[string]any), "qualifiedId")] = e.(map[string]any)["note"]
-	}
-	if len(notes) != 2 || notes[fresh] != nil || notes[begun] != "work on it has begun, and an agent held it last, so a worker goes on with it" {
-		t.Errorf("next: %v", notes)
+		row := e.(map[string]any)
+		if row["note"] != nil {
+			t.Errorf("%s: expected nil note, got %v", str(row, "qualifiedId"), row["note"])
+		}
 	}
 }
 

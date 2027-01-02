@@ -231,8 +231,6 @@ type queuePass struct {
 	rooms map[string]bool
 	// gaveBack are the ends of an item's holds that left it to nobody, the newest first.
 	gaveBack map[string][]store.ItemHold
-	// begun are the items past READY_FOR_DEV that an agent held last, by id.
-	begun map[string]bool
 
 	// inWork, next and heldUp are the items: in work, able to start in their
 	// order, and left alone.
@@ -517,7 +515,7 @@ func (p *queuePass) sort(ctx context.Context, free []*row) error {
 	if err != nil {
 		return err
 	}
-	p.gaveBack, p.begun = map[string][]store.ItemHold{}, map[string]bool{}
+	p.gaveBack = map[string][]store.ItemHold{}
 	for _, h := range ends {
 		p.gaveBack[h.EntityID] = append(p.gaveBack[h.EntityID], h)
 	}
@@ -611,30 +609,20 @@ func (p *queuePass) ofOthers(ctx context.Context, r *row, counts time.Duration) 
 
 const othersUnknown = "it is not known whether others work on it"
 
-// No status leads back to READY_FOR_DEV, so assigning it is the only way out.
-const (
-	begunByOthers = "work on it has begun, but no agent held it last. The queue leaves it alone, in case somebody is still on it. " +
-		"To give it to a worker, assign it to that worker by hand"
-	begunByAgent = "work on it has begun, and an agent held it last, so a worker goes on with it"
-)
-
-// apart are the reasons to leave items to people, by the item's id: past
-// READY_FOR_DEV one that no agent held last, and one that was only just written.
+// apart are the reasons to leave new REPORTED items to their authors, by item id.
 func (p *queuePass) apart(ctx context.Context, q *store.Queries, rows ...*row) (map[string]string, error) {
-	out, status, ids := map[string]string{}, map[string]string{}, []string{}
+	out, ids := map[string]string{}, []string{}
 	for _, r := range rows {
-		if r.ReturnedAt == nil && r.Status != lifecycle.ReadyForDev && r.Status != lifecycle.Refined {
-			ids, status[r.ID] = append(ids, r.ID), r.Status
+		if r.ReturnedAt == nil && r.Status == lifecycle.Reported {
+			ids = append(ids, r.ID)
 		}
+	}
+	if len(ids) == 0 {
+		return out, nil
 	}
 	past, err := q.ListQueuePast(ctx, ids)
 	for _, e := range past {
-		switch until := e.WrittenAt.Add(newFor); {
-		case status[e.ID] != lifecycle.Reported && !e.OfAgent:
-			out[e.ID] = begunByOthers
-		case status[e.ID] != lifecycle.Reported:
-			p.begun[e.ID] = true
-		case status[e.ID] == lifecycle.Reported && until.After(p.now):
+		if until := e.WrittenAt.Add(newFor); until.After(p.now) {
 			out[e.ID] = "it is new: until " + instant(until) + " its author can state its needs or take it"
 		}
 	}
@@ -1218,18 +1206,6 @@ func (p *queuePass) items(rows []*row, most int) []apigen.WorkQueueItem {
 	return out
 }
 
-// nextItems are those of p.next that the page names. What tells one that has begun
-// from those in heldUp is its note.
-func (p *queuePass) nextItems() []apigen.WorkQueueItem {
-	out := p.items(p.next, queueListMost)
-	for i := range out {
-		if p.begun[p.next[i].ID] {
-			out[i].Note = ptrTo(begunByAgent)
-		}
-	}
-	return out
-}
-
 // noWork is why the worker gets no more items; nil when it does.
 func (p *queuePass) noWork(w *queueWorker) *string {
 	why := ""
@@ -1315,7 +1291,7 @@ func (p *queuePass) report(ctx context.Context) error {
 	}
 	note := strings.Join(notes, ". ")
 	out := apigen.WorkQueue{Mode: p.mode, PassedAt: &p.now, Settings: p.set.shown(), Open: int32(len(p.inWork)), Note: blankToNil(&note),
-		Items: p.items(p.inWork, len(p.inWork)), Workers: []apigen.WorkQueueWorker{}, Next: p.nextItems(),
+		Items: p.items(p.inWork, len(p.inWork)), Workers: []apigen.WorkQueueWorker{}, Next: p.items(p.next, queueListMost),
 		NextWorker: nextWorker, Quotas: p.quota.shown,
 		Waiting: int32(len(p.next)), HeldUp: append([]apigen.WorkQueueItem{}, p.heldUp[:min(queueListMost, len(p.heldUp))]...),
 		Actions: []apigen.WorkQueueAction{}}
