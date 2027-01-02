@@ -1,0 +1,9 @@
+{
+  "state": "NOTHING_UNCOVERED",
+  "base": "d07a800a596c929bbf73a881ff88d38d2d670817",
+  "baseTag": "2027.102.173453",
+  "changedFiles": 1,
+  "measuredFiles": 0,
+  "uncoveredLines": 0,
+  "files": []
+}
