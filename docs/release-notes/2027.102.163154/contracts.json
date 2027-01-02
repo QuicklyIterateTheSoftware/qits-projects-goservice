@@ -1,0 +1,12 @@
+{
+  "state": "NOTHING_CHANGED",
+  "base": "0b5ee99b7a9c982ef9420735f248baaa73992ad2",
+  "baseTag": "2027.102.153053",
+  "pacts": [],
+  "providerStates": {
+    "added": [],
+    "removed": [],
+    "addedTotal": 0,
+    "removedTotal": 0
+  }
+}

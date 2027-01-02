@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "repository": "qits-projects-goservice",
+  "projectSlug": "qits",
+  "version": "2027.102.163154",
+  "tag": "2027.102.163154",
+  "previousTag": "2027.102.153053",
+  "foldSha": "931a4b3b8f6fecf33d3e7c433e70d86c8c2eeb71",
+  "releaseRequest": {
+    "id": "01a2d737-62d4-7264-bd48-6075a427ec3b",
+    "qualifiedId": "qprgs-rr-473",
+    "url": "https://qits.wohlben.eu/releases/requests/qprgs-rr-473"
+  },
+  "sourceBranches": [],
+  "tickets": [],
+  "reports": [
+    "changed-coverage.json",
+    "contracts.json",
+    "tests.json"
+  ]
+}
