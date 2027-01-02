@@ -22,11 +22,12 @@ func TestTheWorkers(t *testing.T) {
 		"GET /workspaces/api/workers": all, "POST /workspaces/api/workers": all, "POST /workspaces/api/workers/{id}/end": all})
 	ctx := context.Background()
 
-	reply = answer(200, `{"enabled":true,"workers":[{"id":"a","name":"worker-1","state":"ENDED","workspaceId":42,"leftOver":"x","startRefusal":null,"runState":"STOPPED","memoryMb":8192,"memoryTargetMb":6144,"initialMemoryMb":10240,"oomKills":2,"lastOomMemoryMb":4096,"lastOomAt":"2026-01-01T00:00:00Z","memoryGrantMb":8192,"memoryGrantItem":"qits-5869"}]}`)
+	reply = answer(200, `{"enabled":true,"workers":[{"id":"a","name":"worker-1","state":"ENDED","workspaceId":42,"harnessPinned":true,"leftOver":"x","startRefusal":null,"runState":"STOPPED","memoryMb":8192,"memoryTargetMb":6144,"initialMemoryMb":10240,"oomKills":2,"lastOomMemoryMb":4096,"lastOomAt":"2026-01-01T00:00:00Z","memoryGrantMb":8192,"memoryGrantItem":"qits-5869"},{"id":"b","name":"worker-2","state":"WORKING","harnessPinned":false}]}`)
 	got, err := c.Workers(ctx, true)
 	asked, _ := last()
-	if err != nil || !got.Enabled || len(got.Workers) != 1 || got.Workers[0].LeftOver != "x" || !got.Workers[0].Stopped() || asked != "/workspaces/api/workers?ended=true" ||
+	if err != nil || !got.Enabled || len(got.Workers) != 2 || got.Workers[0].LeftOver != "x" || !got.Workers[0].Stopped() || asked != "/workspaces/api/workers?ended=true" ||
 		got.Workers[0].WorkspaceID == nil || *got.Workers[0].WorkspaceID != 42 ||
+		!got.Workers[0].HarnessPinned || got.Workers[1].HarnessPinned ||
 		got.Workers[0].MemoryMb == nil || *got.Workers[0].MemoryMb != 8192 ||
 		got.Workers[0].MemoryTargetMb == nil || *got.Workers[0].MemoryTargetMb != 6144 ||
 		got.Workers[0].InitialMemoryMb == nil || *got.Workers[0].InitialMemoryMb != 10240 ||

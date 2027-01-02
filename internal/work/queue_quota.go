@@ -272,9 +272,9 @@ func (p *queuePass) weeklyTransitionTarget(current string) string {
 	return ""
 }
 
-// weeklyQuota transitions or cleanly decommissions live workers that have open assigned
-// work when their active weekly quota has exceeded 97% with more than 1 hour until reset
-// (qits-5990, qits-6169).
+// weeklyQuota transitions or cleanly decommissions live, unpinned workers that have open
+// assigned work when their active weekly quota has exceeded 97% with more than 1 hour until
+// reset (qits-5990, qits-6169, qits-6209).
 func (p *queuePass) weeklyQuota(ctx context.Context) error {
 	if len(p.quota.weeklyExhausted) == 0 {
 		return nil
@@ -283,7 +283,7 @@ func (p *queuePass) weeklyQuota(ctx context.Context) error {
 		if w.State != workspaces.WorkerStarted && w.State != workspaces.WorkerWorking {
 			continue
 		}
-		if w.open == 0 {
+		if w.open == 0 || w.HarnessPinned {
 			continue
 		}
 		if p.transitions[w.ID].ID != 0 {

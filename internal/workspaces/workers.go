@@ -50,6 +50,8 @@ type Worker struct {
 	// Harness is CLAUDE or AGY; "" from a qits-workspaces from before
 	// qits-5618, where every worker is CLAUDE.
 	Harness string `json:"harness"`
+	// HarnessPinned opts the worker out of automatic weekly-quota transitions (qits-6209).
+	HarnessPinned bool `json:"harnessPinned"`
 	// HeldBecause is why an ENDING one has not ended yet, LeftOver what an end
 	// by force left behind, StartRefusal why it does not start.
 	HeldBecause  string `json:"heldBecause"`

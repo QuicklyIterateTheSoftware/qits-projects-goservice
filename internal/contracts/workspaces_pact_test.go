@@ -276,7 +276,7 @@ func workspacesPact(t *testing.T) contracts.ConsumerPact {
 		// recorded nowhere, so no pact binds them.
 		contracts.GoldenRow{Trigger: contracts.OnSchedule("work.Service.PassQueue"), State: "a worker at work",
 			OperationID: "listWorkers", Client: workspacesClient,
-			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].workspaceId", "workers[].runState", "workers[].workingAt", "workers[].lastActivityAt", "workers[].node",
+			Consumes: []string{"enabled", "workers[].id", "workers[].name", "workers[].state", "workers[].createdAt", "workers[].workspaceId", "workers[].harnessPinned", "workers[].runState", "workers[].workingAt", "workers[].lastActivityAt", "workers[].node",
 				"workers[].memoryMb", "workers[].memoryTargetMb", "workers[].initialMemoryMb", "workers[].oomKills", "workers[].lastOomMemoryMb", "workers[].lastOomAt"},
 			Exact: []string{"enabled"},
 			Call: func(ctx context.Context, base string, op contracts.Operation) error {

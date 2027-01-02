@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"qits.wohlben.eu/qits-projects-goservice/internal/workspaces"
 )
 
 // When a live worker's harness hits WEEKLY > 97% with resets_at - now > 1h and an
@@ -369,4 +371,167 @@ func TestWeeklyQuotaTriggersAfterManualAssignmentToIdleWorker(t *testing.T) {
 		want(t, str(item, "assignee"), "")
 		want(t, u.count("select count(*) from entity where returned_at is not null"), 1)
 	})
+}
+
+// A worker with harnessPinned == true is skipped by automatic weekly-quota sweeps
+// (both alternative-available transition and no-alternative decommission), while
+// unpinned workers on the same exhausted harness still transition or end (qits-6209).
+func TestWeeklyQuotaSkipsPinnedWorkers(t *testing.T) {
+	t.Run("live with alternative transitions unpinned and skips pinned", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE")
+		u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+		u.made("pinned")
+		u.made("unpinned")
+		q := u.tickets("alpha", 4)
+		u.pass()
+		u.runs()
+		want(t, u.harnesses(), "CLAUDE CLAUDE")
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		u.w.Change("worker-1", func(x *workspaces.Worker) { x.HarnessPinned = true })
+		u.sets(m{"harnesses": []string{"CLAUDE", "AGY"}})
+		u.uses("CLAUDE", "", "WEEKLY", 98.5, 3*time.Hour)
+		u.pass()
+
+		_, _, ended := u.w.Asked()
+		want(t, fmt.Sprint(ended), "[worker-2]")
+
+		w1 := u.workerRow("worker-1")
+		want(t, str(w1, "state"), "WORKING")
+		want(t, str(w1, "transitionTarget"), "")
+		want(t, str(w1, "transitionStatus"), "")
+
+		w2 := u.workerRow("worker-2")
+		want(t, str(w2, "state"), "ENDING")
+		want(t, str(w2, "transitionTarget"), "AGY")
+		want(t, str(w2, "transitionStatus"), "ENDING")
+		want(t, u.count("select count(*) from worker_transition where status = 'ENDING' and target_harness = 'AGY'"), 1)
+
+		// Unpinning worker-1 re-enables weekly-quota transition on the next pass.
+		u.w.Change("worker-1", func(x *workspaces.Worker) { x.HarnessPinned = false })
+		u.pass()
+
+		_, _, ended = u.w.Asked()
+		want(t, fmt.Sprint(ended), "[worker-2 worker-1]")
+		w1 = u.workerRow("worker-1")
+		want(t, str(w1, "state"), "ENDING")
+		want(t, str(w1, "transitionTarget"), "AGY")
+		want(t, u.count("select count(*) from worker_transition where status = 'ENDING' and target_harness = 'AGY'"), 2)
+		want(t, len(q), 4)
+	})
+
+	t.Run("live without alternative ends unpinned and skips pinned", func(t *testing.T) {
+		u := oneEach(t, "CLAUDE")
+		u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+		u.made("pinned")
+		u.made("unpinned")
+		u.tickets("alpha", 4)
+		u.pass()
+		u.runs()
+		want(t, u.held(), "worker-1:2 worker-2:2")
+
+		u.w.Change("worker-1", func(x *workspaces.Worker) { x.HarnessPinned = true })
+		u.sets(m{"harnesses": []string{"CLAUDE", "AGY"}})
+		u.uses("CLAUDE", "", "WEEKLY", 98.5, 3*time.Hour)
+		u.uses("AGY", "gemini", "FIVE_HOUR", 95, 3*time.Hour)
+		u.agyUses("gemini")
+		u.pass()
+
+		_, _, ended := u.w.Asked()
+		want(t, fmt.Sprint(ended), "[worker-2]")
+		want(t, u.count("select count(*) from worker_transition"), 0)
+		want(t, str(u.workerRow("worker-1"), "state"), "WORKING")
+		want(t, str(u.workerRow("worker-2"), "state"), "ENDING")
+	})
+}
+
+// Dry mode also skips pinned workers while still reporting planned weekly-quota
+// actions for unpinned workers (qits-6209).
+func TestWeeklyQuotaDryModeSkipsPinnedWorkers(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		altAvailable bool
+		wantAction   string
+	}{
+		{name: "alternative available", altAvailable: true, wantAction: "worker-2 would transition from Claude Code to Antigravity"},
+		{name: "no alternative available", altAvailable: false, wantAction: "worker-2 would be ended without replacement"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := oneEach(t, "CLAUDE")
+			u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+			u.made("pinned")
+			u.made("unpinned")
+			u.tickets("alpha", 4)
+			u.pass()
+			u.runs()
+
+			u.w.Change("worker-1", func(x *workspaces.Worker) { x.HarnessPinned = true })
+			u.sets(m{"mode": "DRY", "harnesses": []string{"CLAUDE", "AGY"}})
+			u.uses("CLAUDE", "", "WEEKLY", 99, 3*time.Hour)
+			if !tc.altAvailable {
+				u.uses("AGY", "gemini", "FIVE_HOUR", 95, 3*time.Hour)
+				u.agyUses("gemini")
+			}
+			u.pass()
+
+			_, _, ended := u.w.Asked()
+			want(t, fmt.Sprint(ended), "[]")
+			want(t, u.count("select count(*) from worker_transition"), 0)
+			want(t, str(u.workerRow("worker-1"), "state"), "WORKING")
+
+			sawUnpinned := false
+			for _, a := range u.page()["actions"].([]any) {
+				text := str(a.(map[string]any), "text")
+				if strings.Contains(text, "worker-1") && (strings.Contains(text, "would transition") || strings.Contains(text, "would be ended")) {
+					t.Fatalf("unexpected weekly-quota dry-mode action for pinned worker: %s", text)
+				}
+				if strings.Contains(text, tc.wantAction) {
+					sawUnpinned = true
+				}
+			}
+			want(t, sawUnpinned, true)
+		})
+	}
+}
+
+// Explicit manual transitions remain allowed on a harness-pinned worker and spawn an
+// unpinned replacement (qits-6209).
+func TestManualTransitionAllowedOnPinnedWorker(t *testing.T) {
+	u := oneEach(t, "CLAUDE", "AGY")
+	u.sets(m{"perWorker": 2, "newWorkerAt": 0})
+	q := u.tickets("alpha", 2)
+	u.pass()
+	u.runs()
+	u.w.Change("worker-1", func(x *workspaces.Worker) { x.HarnessPinned = true })
+
+	// Automatic weekly-quota pass leaves the pinned worker untouched.
+	u.uses("CLAUDE", "", "WEEKLY", 99, 3*time.Hour)
+	u.pass()
+	_, _, ended := u.w.Asked()
+	want(t, fmt.Sprint(ended), "[]")
+	want(t, u.count("select count(*) from worker_transition"), 0)
+
+	// Manual transition succeeds and hands over open items to an unpinned replacement.
+	w1ID := u.workerID("worker-1")
+	got := u.must(200, "POST", workers+"/"+w1ID+"/transition", u.admin, m{
+		"harness": "AGY",
+		"reason":  "Manual override on pinned worker",
+	})
+	want(t, str(got, "state"), "ENDING")
+	want(t, str(got, "transitionTarget"), "AGY")
+
+	u.ends("worker-1", "")
+	want(t, u.harnesses(), "AGY")
+	want(t, u.held(), "worker-2:2")
+	for _, id := range q {
+		item := u.must(200, "GET", "/work/"+id, u.admin, nil)
+		want(t, str(item, "assignee"), "worker-2")
+	}
+	list, err := u.w.Workers(t.Context(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want(t, len(list.Workers), 1)
+	want(t, list.Workers[0].Name, "worker-2")
+	want(t, list.Workers[0].HarnessPinned, false)
 }

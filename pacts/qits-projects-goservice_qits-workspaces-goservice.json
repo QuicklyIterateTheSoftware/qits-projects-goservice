@@ -4330,6 +4330,7 @@
             "workers": [
               {
                 "createdAt": "2026-01-01T00:00:00Z",
+                "harnessPinned": false,
                 "id": "00000000-0000-4000-8000-0000000000a7",
                 "initialMemoryMb": 10240,
                 "lastActivityAt": "2026-01-01T00:00:00Z",
@@ -4368,6 +4369,14 @@
               ]
             },
             "$.workers[*].createdAt": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.workers[*].harnessPinned": {
               "combine": "AND",
               "matchers": [
                 {
