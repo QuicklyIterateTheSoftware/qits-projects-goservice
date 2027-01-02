@@ -938,8 +938,8 @@ func queueIn(t testing.TB, b *backend, state, mode string, perWorker int) seeded
 	b.sql(`update entity set created_at = created_at - interval '1 hour' where project_id = $1`, p)
 	b.sql(`update audit_entry set changed_at = changed_at - interval '1 hour' where entity_id in (select id from entity where project_id = $1)`, p)
 	b.sql(`update work_queue set settings = '{"startAt": "REPORTED", "prompt": "Work."}'`)
-	b.sql(`insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at)
-		values ($2, $3, 0, 1, $1, $1, now())`, personName, mode, perWorker)
+	b.sql(`insert into work_queue_setting (mode, per_worker, target_per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at)
+		values ($2, $3, $3, 0, 1, $1, $1, now())`, personName, mode, perWorker)
 	holders := testkit.NewHolders(personName)
 	d := b.env.Deps
 	d.Assignees = holders.Directory()

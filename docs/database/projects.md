@@ -567,6 +567,7 @@ erDiagram
     text mode "not null"
     integer new_worker_at "not null"
     integer per_worker "not null"
+    integer target_per_worker "not null"
     integer workers_per_workspace "not null"
   }
   %% worker_by_hand: qits.wohlben.eu/qits-projects-goservice/internal/store.WorkerByHand (service)

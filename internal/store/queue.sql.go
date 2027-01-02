@@ -11,13 +11,14 @@ import (
 )
 
 const addQueueSetting = `-- name: AddQueueSetting :exec
-insert into work_queue_setting (mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at, harnesses, max_worker_workspaces)
-values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+insert into work_queue_setting (mode, per_worker, target_per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at, harnesses, max_worker_workspaces)
+values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type AddQueueSettingParams struct {
 	Mode                string
 	PerWorker           int32
+	TargetPerWorker     int32
 	NewWorkerAt         int32
 	WorkersPerWorkspace int32
 	ChangedBy           string
@@ -31,6 +32,7 @@ func (q *Queries) AddQueueSetting(ctx context.Context, arg AddQueueSettingParams
 	_, err := q.db.Exec(ctx, addQueueSetting,
 		arg.Mode,
 		arg.PerWorker,
+		arg.TargetPerWorker,
 		arg.NewWorkerAt,
 		arg.WorkersPerWorkspace,
 		arg.ChangedBy,
@@ -417,7 +419,7 @@ func (q *Queries) GetActiveWorkerTransition(ctx context.Context, sourceWorkerID 
 }
 
 const getQueueSetting = `-- name: GetQueueSetting :one
-select id, mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at, harnesses, max_worker_workspaces from work_queue_setting order by id desc limit 1
+select id, mode, per_worker, new_worker_at, workers_per_workspace, changed_by, changed_by_name, changed_at, harnesses, max_worker_workspaces, target_per_worker from work_queue_setting order by id desc limit 1
 `
 
 // The present settings; no row while nobody has set any.
@@ -435,6 +437,7 @@ func (q *Queries) GetQueueSetting(ctx context.Context) (WorkQueueSetting, error)
 		&i.ChangedAt,
 		&i.Harnesses,
 		&i.MaxWorkerWorkspaces,
+		&i.TargetPerWorker,
 	)
 	return i, err
 }

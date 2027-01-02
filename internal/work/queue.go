@@ -728,8 +728,8 @@ func (p *queuePass) end(ctx context.Context) error {
 		switch {
 		case w.trouble != "":
 			reason = strings.ToUpper(w.trouble[:1]) + w.trouble[1:] + "."
-		case w.had >= p.set.perWorker:
-			reason = "It has had its " + itemCount(p.set.perWorker) + ", and none is open."
+		case w.had >= p.set.targetPerWorker:
+			reason = "It has had its " + itemCount(p.set.targetPerWorker) + ", and none is open."
 		case !p.chosen(w) && p.now.Sub(w.CreatedAt) >= idleGrace && !made[w.ID]:
 			reason = "It has no open item and gets none, as " + p.notChosen(w) + "."
 		case p.longHeld(w) && !made[w.ID]:
@@ -749,7 +749,7 @@ func (p *queuePass) end(ctx context.Context) error {
 		return nil
 	}
 	warmEligible := func(w *queueWorker) bool {
-		return w.takes() && p.transitions[w.ID].ID == 0 && p.chosen(w) && !p.longHeld(w) && w.had < p.set.perWorker
+		return w.takes() && p.transitions[w.ID].ID == 0 && p.chosen(w) && !p.longHeld(w) && w.had < p.set.targetPerWorker
 	}
 	idleEmpty := func(w *queueWorker) bool {
 		return w.State != workspaces.WorkerEnding && !tried[w.ID] && w.open == 0 &&
@@ -801,7 +801,7 @@ func (p *queuePass) betterWarm(a, b *queueWorker) bool {
 // assign gives the next items to the workers that have a place, whatever the
 // number in work: that only holds back a new worker.
 func (p *queuePass) assign(ctx context.Context) error {
-	return p.giveTo(ctx, func(w *queueWorker) bool { return w.had < p.set.perWorker })
+	return p.giveTo(ctx, func(w *queueWorker) bool { return w.open < p.set.perWorker && w.had < p.set.targetPerWorker })
 }
 
 // giveTo gives the next items to the oldest workers with room, as long as there
@@ -1222,8 +1222,8 @@ func (p *queuePass) noWork(w *queueWorker) *string {
 		why = "it is stopped"
 	case w.trouble != "":
 		why = w.trouble
-	case w.had >= p.set.perWorker:
-		why = "it has had its " + itemCount(p.set.perWorker)
+	case w.had >= p.set.targetPerWorker:
+		why = "it has had its " + itemCount(p.set.targetPerWorker)
 	case !p.chosen(w):
 		why = p.notChosen(w)
 	case w.WaitsForQuota != nil:

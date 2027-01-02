@@ -230,8 +230,8 @@ func (p *queuePass) comesNext(why string) apigen.WorkQueueNextWorker {
 	}
 	if why == "" && p.busy() <= p.set.newWorkerAt {
 		for _, w := range p.workers {
-			if free := p.set.perWorker - w.had; free > 0 && p.takes(w) {
-				why = fmt.Sprintf("%s has %d of its %d items to come, so it takes the next ones first.", w.Name, free, p.set.perWorker)
+			if free := p.set.targetPerWorker - w.had; free > 0 && w.open < p.set.perWorker && p.takes(w) {
+				why = fmt.Sprintf("%s has %d of its %d items to come, so it takes the next ones first.", w.Name, free, p.set.targetPerWorker)
 				break
 			}
 		}

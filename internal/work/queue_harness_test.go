@@ -58,7 +58,7 @@ func (u *queued) harnesses() string {
 func oneEach(t *testing.T, harnesses ...string) *queued {
 	u := queue(t, apigen.WorkQueueModeOn)
 	u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
-	u.sets(m{"perWorker": 1, "newWorkerAt": 0, "harnesses": harnesses})
+	u.sets(m{"perWorker": 1, "targetPerWorker": 1, "newWorkerAt": 0, "harnesses": harnesses})
 	return u
 }
 
@@ -331,7 +331,7 @@ func TestALivingWorkerTakesTheNextItemsFirst(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	u.tickets("alpha", 3)
 	u.pass()
-	want(t, u.next(), "CLAUDE, 0 left. worker-1 has 7 of its 10 items to come, so it takes the next ones first.")
+	want(t, u.next(), "CLAUDE, 0 left. worker-1 has 17 of its 20 items to come, so it takes the next ones first.")
 	u.tickets("alpha", 7)
 	u.pass()
 	want(t, u.next(), "CLAUDE, 5 left")

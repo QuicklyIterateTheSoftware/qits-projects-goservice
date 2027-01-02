@@ -27,15 +27,18 @@ func TestTheQueueIsSetByHand(t *testing.T) {
 	want(t, set()["workersPerWorkspace"].(float64), 1)
 	want(t, set()["maxWorkerWorkspaces"].(float64), 2)
 	want(t, set()["perWorker"].(float64), 10)
+	want(t, set()["targetPerWorker"].(float64), 20)
 	want(t, set()["changedBy"], nil)
 	want(t, set()["changedAt"], nil)
 
 	got := u.sets(m{"mode": "DRY", "perWorker": 12, "newWorkerAt": 0})
 	want(t, str(got, "mode"), "DRY")
 	want(t, got["settings"].(map[string]any)["maxWorkerWorkspaces"].(float64), 2)
+	want(t, got["settings"].(map[string]any)["targetPerWorker"].(float64), 20)
 	u.after(time.Hour)
 	got = u.sets(m{"workersPerWorkspace": 2})["settings"].(map[string]any)
 	want(t, got["perWorker"].(float64), 12)
+	want(t, got["targetPerWorker"].(float64), 20)
 	want(t, got["newWorkerAt"].(float64), 0)
 	want(t, got["workersPerWorkspace"].(float64), 2)
 	want(t, got["maxWorkerWorkspaces"].(float64), 2)
@@ -45,6 +48,20 @@ func TestTheQueueIsSetByHand(t *testing.T) {
 	u.sets(m{"newWorkerAt": 0}) // changes nothing
 	want(t, u.count("select count(*) from work_queue_setting"), 2)
 
+	// Setting targetPerWorker persists, partial PATCH preserves it, and raising perWorker
+	// without targetPerWorker auto-clamps targetPerWorker up to perWorker (qits-6222).
+	got = u.sets(m{"targetPerWorker": 15})["settings"].(map[string]any)
+	want(t, got["targetPerWorker"].(float64), 15)
+	got = u.sets(m{"perWorker": 25})["settings"].(map[string]any)
+	want(t, got["perWorker"].(float64), 25)
+	want(t, got["targetPerWorker"].(float64), 25) // auto-clamped from 15 to 25
+	got = u.sets(m{"perWorker": 12})["settings"].(map[string]any)
+	want(t, got["perWorker"].(float64), 12)
+	want(t, got["targetPerWorker"].(float64), 25) // lowering perWorker keeps targetPerWorker
+	got = u.sets(m{"targetPerWorker": 100})["settings"].(map[string]any)
+	want(t, got["targetPerWorker"].(float64), 100)
+	want(t, u.count("select count(*) from work_queue_setting"), 6)
+
 	// Setting maxWorkerWorkspaces persists and partial PATCH omitting it preserves the value (qits-6150).
 	got = u.sets(m{"maxWorkerWorkspaces": 1})["settings"].(map[string]any)
 	want(t, got["maxWorkerWorkspaces"].(float64), 1)
@@ -52,18 +69,22 @@ func TestTheQueueIsSetByHand(t *testing.T) {
 	want(t, got["maxWorkerWorkspaces"].(float64), 50)
 	got = u.sets(m{"workersPerWorkspace": 3})["settings"].(map[string]any)
 	want(t, got["maxWorkerWorkspaces"].(float64), 50)
+	want(t, got["targetPerWorker"].(float64), 100)
 	want(t, set()["maxWorkerWorkspaces"].(float64), 50)
-	want(t, u.count("select count(*) from work_queue_setting"), 5)
+	want(t, u.count("select count(*) from work_queue_setting"), 9)
 
 	for body, why := range map[string]m{"Nothing to set": {}, "perWorker must be from 1 to 50": {"perWorker": 0}, "from 1 to 50": {"perWorker": 51},
-		"newWorkerAt must be from 0 to 49": {"newWorkerAt": 50}, "from 0 to 49": {"newWorkerAt": -1}, "newWorkerAt (12) must be lower than perWorker (12): ": {"newWorkerAt": 12},
+		"targetPerWorker must be from 1 to 100": {"targetPerWorker": 0}, "from 1 to 100": {"targetPerWorker": 101},
+		"targetPerWorker (11) must be at least perWorker (12): ": {"targetPerWorker": 11},
+		"targetPerWorker (10) must be at least perWorker (15): ": {"perWorker": 15, "targetPerWorker": 10},
+		"newWorkerAt must be from 0 to 49":                       {"newWorkerAt": 50}, "from 0 to 49": {"newWorkerAt": -1}, "newWorkerAt (12) must be lower than perWorker (12): ": {"newWorkerAt": 12},
 		"workersPerWorkspace must be from 1 to 10": {"workersPerWorkspace": 11},
 		"maxWorkerWorkspaces must be from 1 to 50": {"maxWorkerWorkspaces": 0}, "must be from 1 to 50": {"maxWorkerWorkspaces": 51}, "": {"mode": "MAYBE"}} {
 		if code, got := u.call("PATCH", "/work/queue", u.admin, why); code != 400 || !strings.Contains(str(got, "message"), body) {
 			t.Fatal(code, got)
 		}
 	}
-	want(t, u.count("select count(*) from work_queue_setting"), 5)
+	want(t, u.count("select count(*) from work_queue_setting"), 9)
 }
 
 // Who may change the queue and its workers; everybody else may look (criterion 5).
@@ -297,6 +318,7 @@ func TestWorkLoadsAcrossProjects(t *testing.T) {
 
 	got := u.must(200, "GET", "/work/loads", u.admin, nil)
 	want(t, got["perWorker"].(float64), float64(10))
+	want(t, got["targetPerWorker"].(float64), float64(20))
 	byID := map[string]float64{}
 	for _, raw := range got["holders"].([]any) {
 		h := raw.(m)
@@ -306,10 +328,11 @@ func TestWorkLoadsAcrossProjects(t *testing.T) {
 	want(t, byID["USER:"+aliceID], float64(1))
 	want(t, len(byID), 2)
 
-	// Changing perWorker updates the limit returned by /work/loads.
-	u.sets(m{"perWorker": 15})
+	// Changing perWorker and targetPerWorker updates the limits returned by /work/loads.
+	u.sets(m{"perWorker": 15, "targetPerWorker": 30})
 	got = u.must(200, "GET", "/work/loads", u.admin, nil)
 	want(t, got["perWorker"].(float64), float64(15))
+	want(t, got["targetPerWorker"].(float64), float64(30))
 }
 
 // POST /workers with item creates a worker and assigns the item to it in one call;

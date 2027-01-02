@@ -2814,9 +2814,12 @@ type WorkQueueSettings struct {
 	// Who last set the mode or a number; null while nobody has, so that they are the defaults.
 	ChangedBy *string    `json:"changedBy"`
 	ChangedAt *time.Time `json:"changedAt"`
-	// How many items the queue gives one worker in its life, finished ones too, those it gave
-	// back not. It gets them at once, as far as there are any.
+	// How many open items a worker starts with and holds concurrently. As items finish, the queue
+	// tops the worker up until its lifetime total reaches targetPerWorker.
 	PerWorker int32 `json:"perWorker"`
+	// Lifetime target of items the queue gives one worker over its life, finished ones included,
+	// those it gave back not.
+	TargetPerWorker int32 `json:"targetPerWorker"`
 	// A new worker is created when at most this many items are in work, over all workers and
 	// projects. It is lower than perWorker.
 	NewWorkerAt int32 `json:"newWorkerAt"`
@@ -2827,9 +2830,14 @@ type WorkQueueSettings struct {
 // WorkQueueChange: What to set; what is left out stays. At least one is needed.
 type WorkQueueChange struct {
 	Mode WorkQueueMode `json:"mode,omitzero"`
-	// How many items the queue gives one worker, 1 to 50. A lower number takes nothing from
-	// anybody.
+	// How many open items a worker holds concurrently, 1 to 50. Omitting targetPerWorker while
+	// raising perWorker above it lifts targetPerWorker to perWorker. A lower number takes nothing
+	// from anybody.
 	PerWorker *int32 `json:"perWorker,omitempty"`
+	// Lifetime target of items the queue gives one worker, 1 to 100, and at least perWorker.
+	// Omitting targetPerWorker while raising perWorker above it lifts targetPerWorker to
+	// perWorker. A lower number takes nothing from anybody.
+	TargetPerWorker *int32 `json:"targetPerWorker,omitempty"`
 	// At how many items in work the next worker is created, 0 to 49, and lower than perWorker.
 	NewWorkerAt *int32 `json:"newWorkerAt,omitempty"`
 	// How many workers may share one workspace, 1 to 10.
@@ -2938,11 +2946,13 @@ type CreatePlatformWorker struct {
 }
 
 // HolderLoadList: How many open epics and tickets (not VERIFIED, DONE or DROPPED) each holder
-// has across all projects, together with the configured worker limit (qits-5414).
+// has across all projects, together with the configured worker limits (qits-5414, qits-6222).
 type HolderLoadList struct {
 	Holders []HolderLoad `json:"holders"`
-	// How many items the queue gives one worker in its life.
+	// How many open items the queue gives one worker concurrently.
 	PerWorker int32 `json:"perWorker"`
+	// Lifetime target of items the queue gives one worker over its life.
+	TargetPerWorker int32 `json:"targetPerWorker"`
 }
 
 // HolderLoad is the document's schema.
@@ -7629,8 +7639,9 @@ func SetWorkQueue200(body WorkQueue) SetWorkQueueAnswer {
 	return SetWorkQueueAnswer{apicall.JSON(200, body)}
 }
 
-// SetWorkQueue400 answers 400. Nothing to set, a number out of its range, newWorkerAt not
-// lower than perWorker, or harnesses without one or with one twice
+// SetWorkQueue400 answers 400. Nothing to set, a number out of its range, targetPerWorker
+// lower than perWorker, newWorkerAt not lower than perWorker, or harnesses without one or
+// with one twice
 func SetWorkQueue400(body Refusal) SetWorkQueueAnswer {
 	return SetWorkQueueAnswer{apicall.JSON(400, body)}
 }

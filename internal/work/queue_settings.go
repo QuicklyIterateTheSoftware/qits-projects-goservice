@@ -32,12 +32,14 @@ import (
 // alone; what is about a worker is passed on to qits-workspaces.
 
 const (
-	// The defaults: what a worker gets, and at how many items in work the next one
-	// is created. So they come in batches, and at most 15 are in work.
-	perWorker   = 10
-	newWorkerAt = 5
+	// The defaults: what a worker holds concurrently, its lifetime target, and at
+	// how many items in work the next one is created.
+	perWorker       = 10
+	targetPerWorker = 2 * perWorker
+	newWorkerAt     = 5
 
 	perWorkerTo           = 50
+	targetPerWorkerTo     = 2 * perWorkerTo
 	perWorkspace          = 1
 	perWorkspaceTo        = 10
 	maxWorkerWorkspaces   = 2
@@ -51,9 +53,10 @@ const (
 type queueSet struct {
 	config.Workers
 	mode apigen.WorkQueueMode
-	// perWorker is how many items the queue gives one worker in its life,
-	// newWorkerAt at how many in work the next one is created.
-	perWorker, newWorkerAt, perWorkspace, maxWorkerWorkspaces int
+	// perWorker is how many open items a worker holds at once, targetPerWorker is
+	// how many items the queue gives one worker in its life, and newWorkerAt is at
+	// how many in work the next one is created.
+	perWorker, targetPerWorker, newWorkerAt, perWorkspace, maxWorkerWorkspaces int
 	// harnesses are those of new workers, in the order of their turns.
 	harnesses []string
 	by        *string
@@ -62,11 +65,11 @@ type queueSet struct {
 
 func (w queueSet) shown() apigen.WorkQueueSettings {
 	return apigen.WorkQueueSettings{Harnesses: enum.All(apigen.ParseAgentHarness, w.harnesses), NewWorkerAt: int32(w.newWorkerAt), WorkersPerWorkspace: int32(w.perWorkspace),
-		MaxWorkerWorkspaces: int32(w.maxWorkerWorkspaces), ChangedBy: w.by, ChangedAt: w.at, PerWorker: int32(w.perWorker), StartAt: w.StartAt}
+		MaxWorkerWorkspaces: int32(w.maxWorkerWorkspaces), ChangedBy: w.by, ChangedAt: w.at, PerWorker: int32(w.perWorker), TargetPerWorker: int32(w.targetPerWorker), StartAt: w.StartAt}
 }
 
 func (s Service) queueSettings(ctx context.Context, q *store.Queries) (queueSet, error) {
-	out := queueSet{Workers: config.DefaultWorkers, mode: apigen.WorkQueueModeOff, perWorker: perWorker, newWorkerAt: newWorkerAt, perWorkspace: perWorkspace,
+	out := queueSet{Workers: config.DefaultWorkers, mode: apigen.WorkQueueModeOff, perWorker: perWorker, targetPerWorker: targetPerWorker, newWorkerAt: newWorkerAt, perWorkspace: perWorkspace,
 		maxWorkerWorkspaces: maxWorkerWorkspaces, harnesses: claudeAlone}
 	stored, err := q.GetWorkQueue(ctx)
 	if err != nil {
@@ -86,7 +89,7 @@ func (s Service) queueSettings(ctx context.Context, q *store.Queries) (queueSet,
 		return out, err
 	}
 	at := set.ChangedAt.UTC()
-	out.perWorker, out.newWorkerAt, out.perWorkspace, out.maxWorkerWorkspaces = int(set.PerWorker), int(set.NewWorkerAt), int(set.WorkersPerWorkspace), int(set.MaxWorkerWorkspaces)
+	out.perWorker, out.targetPerWorker, out.newWorkerAt, out.perWorkspace, out.maxWorkerWorkspaces = int(set.PerWorker), int(set.TargetPerWorker), int(set.NewWorkerAt), int(set.WorkersPerWorkspace), int(set.MaxWorkerWorkspaces)
 	harnesses := make([]string, 0, len(set.Harnesses))
 	for _, h := range set.Harnesses {
 		if _, err := apigen.ParseAgentHarness(h); err == nil {
@@ -115,13 +118,14 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 	if err := requireQueueKeeper(c); err != nil {
 		return err
 	}
-	if change.Mode == (apigen.WorkQueueMode{}) && change.PerWorker == nil && change.NewWorkerAt == nil && change.WorkersPerWorkspace == nil && change.MaxWorkerWorkspaces == nil && change.Harnesses == nil {
-		return badRequest("Nothing to set: name mode, perWorker, newWorkerAt, workersPerWorkspace, maxWorkerWorkspaces or harnesses.")
+	if change.Mode == (apigen.WorkQueueMode{}) && change.PerWorker == nil && change.TargetPerWorker == nil && change.NewWorkerAt == nil && change.WorkersPerWorkspace == nil && change.MaxWorkerWorkspaces == nil && change.Harnesses == nil {
+		return badRequest("Nothing to set: name mode, perWorker, targetPerWorker, newWorkerAt, workersPerWorkspace, maxWorkerWorkspaces or harnesses.")
 	}
 	for name, x := range map[string]struct {
 		n           *int32
 		least, most int32
-	}{"perWorker": {change.PerWorker, 1, perWorkerTo}, "newWorkerAt": {change.NewWorkerAt, 0, perWorkerTo - 1},
+	}{"perWorker": {change.PerWorker, 1, perWorkerTo}, "targetPerWorker": {change.TargetPerWorker, 1, targetPerWorkerTo},
+		"newWorkerAt":         {change.NewWorkerAt, 0, perWorkerTo - 1},
 		"workersPerWorkspace": {change.WorkersPerWorkspace, 1, perWorkspaceTo},
 		"maxWorkerWorkspaces": {change.MaxWorkerWorkspaces, 1, maxWorkerWorkspacesTo}} {
 		if x.n != nil && (*x.n < x.least || *x.n > x.most) {
@@ -155,6 +159,9 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 		if change.PerWorker != nil {
 			to.perWorker = int(*change.PerWorker)
 		}
+		if change.TargetPerWorker != nil {
+			to.targetPerWorker = int(*change.TargetPerWorker)
+		}
 		if change.NewWorkerAt != nil {
 			to.newWorkerAt = int(*change.NewWorkerAt)
 		}
@@ -167,6 +174,13 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 		if harnesses != nil {
 			to.harnesses = harnesses
 		}
+		if change.TargetPerWorker == nil && to.targetPerWorker < to.perWorker {
+			to.targetPerWorker = to.perWorker
+		}
+		if to.targetPerWorker < to.perWorker {
+			return badRequest(fmt.Sprintf("targetPerWorker (%d) must be at least perWorker (%d): a worker takes at least its initial items in its life.",
+				to.targetPerWorker, to.perWorker))
+		}
 		if to.newWorkerAt >= to.perWorker {
 			return badRequest(fmt.Sprintf("newWorkerAt (%d) must be lower than perWorker (%d): the next worker comes when that many items are left in work.",
 				to.newWorkerAt, to.perWorker))
@@ -174,9 +188,9 @@ func (s Service) setQueue(ctx context.Context, c caller.Caller, change apigen.Wo
 		if reflect.DeepEqual(to, is) {
 			return nil
 		}
-		s.D.Log.Info("the queue was set", "by", c.Name(), "mode", to.mode.String(), "perWorker", to.perWorker, "newWorkerAt", to.newWorkerAt, "workersPerWorkspace", to.perWorkspace,
+		s.D.Log.Info("the queue was set", "by", c.Name(), "mode", to.mode.String(), "perWorker", to.perWorker, "targetPerWorker", to.targetPerWorker, "newWorkerAt", to.newWorkerAt, "workersPerWorkspace", to.perWorkspace,
 			"maxWorkerWorkspaces", to.maxWorkerWorkspaces, "harnesses", to.harnesses)
-		return q.AddQueueSetting(ctx, store.AddQueueSettingParams{Mode: to.mode.String(), PerWorker: int32(to.perWorker), NewWorkerAt: int32(to.newWorkerAt),
+		return q.AddQueueSetting(ctx, store.AddQueueSettingParams{Mode: to.mode.String(), PerWorker: int32(to.perWorker), TargetPerWorker: int32(to.targetPerWorker), NewWorkerAt: int32(to.newWorkerAt),
 			WorkersPerWorkspace: int32(to.perWorkspace), ChangedBy: c.Name(), ChangedByName: displayName(c), ChangedAt: s.D.Clock(), Harnesses: to.harnesses,
 			MaxWorkerWorkspaces: int32(to.maxWorkerWorkspaces)})
 	})
@@ -234,7 +248,7 @@ func (s Service) workLoads(ctx context.Context) (apigen.HolderLoadList, error) {
 			OpenItems:    r.OpenItems,
 		})
 	}
-	return apigen.HolderLoadList{Holders: holders, PerWorker: int32(set.perWorker)}, nil
+	return apigen.HolderLoadList{Holders: holders, PerWorker: int32(set.perWorker), TargetPerWorker: int32(set.targetPerWorker)}, nil
 }
 
 // workers is GET /workers.

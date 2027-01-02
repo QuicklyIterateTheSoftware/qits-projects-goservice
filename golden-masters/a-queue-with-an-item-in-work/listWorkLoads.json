@@ -6,5 +6,6 @@
       "openItems": 1
     }
   ],
-  "perWorker": 1
+  "perWorker": 1,
+  "targetPerWorker": 1
 }

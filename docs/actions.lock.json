@@ -728,6 +728,12 @@
         },
         {
           "names": [
+            "--target-per-worker"
+          ],
+          "type": "integer"
+        },
+        {
+          "names": [
             "--workers-per-workspace"
           ],
           "type": "integer"

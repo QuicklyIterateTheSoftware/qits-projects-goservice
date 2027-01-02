@@ -10,6 +10,7 @@
     "changedBy": "dana.weber",
     "changedAt": "2026-01-01T00:00:00Z",
     "perWorker": 2,
+    "targetPerWorker": 2,
     "newWorkerAt": 0,
     "startAt": "REPORTED"
   },

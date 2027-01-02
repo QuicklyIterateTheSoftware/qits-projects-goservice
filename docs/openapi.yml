@@ -3158,7 +3158,7 @@ components:
       enum: [OFF, DRY, ON]
     WorkQueueSettings:
       type: object
-      required: [workersPerWorkspace, maxWorkerWorkspaces, harnesses, changedBy, changedAt, perWorker, newWorkerAt, startAt]
+      required: [workersPerWorkspace, maxWorkerWorkspaces, harnesses, changedBy, changedAt, perWorker, targetPerWorker, newWorkerAt, startAt]
       description: "The numbers of the queue. They and the mode are set with setWorkQueue, once for
         the platform, and count from the next pass on; startAt is in project.yml of the project qits."
       properties:
@@ -3184,7 +3184,11 @@ components:
         perWorker:
           type: integer
           format: int32
-          description: "How many items the queue gives one worker in its life, finished ones too, those it gave back not. It gets them at once, as far as there are any."
+          description: "How many open items a worker starts with and holds concurrently. As items finish, the queue tops the worker up until its lifetime total reaches targetPerWorker."
+        targetPerWorker:
+          type: integer
+          format: int32
+          description: "Lifetime target of items the queue gives one worker over its life, finished ones included, those it gave back not."
         newWorkerAt:
           type: integer
           format: int32
@@ -3201,7 +3205,11 @@ components:
         perWorker:
           type: integer
           format: int32
-          description: "How many items the queue gives one worker, 1 to 50. A lower number takes nothing from anybody."
+          description: "How many open items a worker holds concurrently, 1 to 50. Omitting targetPerWorker while raising perWorker above it lifts targetPerWorker to perWorker. A lower number takes nothing from anybody."
+        targetPerWorker:
+          type: integer
+          format: int32
+          description: "Lifetime target of items the queue gives one worker, 1 to 100, and at least perWorker. Omitting targetPerWorker while raising perWorker above it lifts targetPerWorker to perWorker. A lower number takes nothing from anybody."
         newWorkerAt:
           type: integer
           format: int32
@@ -3363,8 +3371,8 @@ components:
           description: "With item: true when the caller means to take the item from its present holder. Without it, a held item is refused with 409 ASSIGNEE_HELD."
     HolderLoadList:
       type: object
-      required: [holders, perWorker]
-      description: "How many open epics and tickets (not VERIFIED, DONE or DROPPED) each holder has across all projects, together with the configured worker limit (qits-5414)."
+      required: [holders, perWorker, targetPerWorker]
+      description: "How many open epics and tickets (not VERIFIED, DONE or DROPPED) each holder has across all projects, together with the configured worker limits (qits-5414, qits-6222)."
       properties:
         holders:
           type: array
@@ -3373,7 +3381,11 @@ components:
         perWorker:
           type: integer
           format: int32
-          description: "How many items the queue gives one worker in its life."
+          description: "How many open items the queue gives one worker concurrently."
+        targetPerWorker:
+          type: integer
+          format: int32
+          description: "Lifetime target of items the queue gives one worker over its life."
     HolderLoad:
       type: object
       required: [assigneeType, assigneeId, openItems]
@@ -9882,9 +9894,9 @@ paths:
       summary: The queue that gives work to the workers
       description: "What the last pass of the queue saw and did, or would do (qits-5422). The queue gives the
         epics and tickets of all projects that can start to the platform's workers, returned items first, then bugs,
-        then by priority, then the oldest. Each worker gets up to perWorker items at once; the next worker is created
-        when at most newWorkerAt items are in work. A worker that is done is ended. It is off
-        until somebody sets another mode."
+        then by priority, then the oldest. Each worker holds up to perWorker open items concurrently and takes up to
+        targetPerWorker items over its life; the next worker is created when at most newWorkerAt items are in work.
+        A worker that is done is ended. It is off until somebody sets another mode."
       operationId: getWorkQueue
       x-qits-action:
         version: 1
@@ -9931,17 +9943,18 @@ paths:
       x-qits-action:
         version: 1
         command: work queue set
-        summary: "Turn the queue off, on or to the trial, and set how many items a worker gets, when the next worker comes and which harnesses new workers run."
+        summary: "Turn the queue off, on or to the trial, and set how many items a worker holds concurrently and over its life, when the next worker comes and which harnesses new workers run."
         notes:
         - "It counts from the next pass on, within half a minute. A lower number takes no item from anybody."
         - "Needs qits:admin, qits:admin-agent or the platform's desk (HTTP 403 otherwise)."
         examples:
         - "qits work queue set --mode DRY"
-        - "qits work queue set --per-worker 10 --new-worker-at 5"
+        - "qits work queue set --per-worker 10 --target-per-worker 20 --new-worker-at 5"
         - "qits work queue set --harnesses CLAUDE,AGY"
         args:
           body.mode: {}
           body.perWorker: {}
+          body.targetPerWorker: {}
           body.newWorkerAt: {}
           body.workersPerWorkspace: {}
           body.maxWorkerWorkspaces: {}
@@ -9960,7 +9973,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkQueue"
         "400":
-          description: "Nothing to set, a number out of its range, newWorkerAt not lower than perWorker, or harnesses without one or with one twice"
+          description: "Nothing to set, a number out of its range, targetPerWorker lower than perWorker, newWorkerAt not lower than perWorker, or harnesses without one or with one twice"
           content:
             application/json:
               schema:

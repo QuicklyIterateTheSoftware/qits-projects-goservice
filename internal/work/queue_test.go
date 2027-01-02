@@ -141,6 +141,7 @@ var noSpace = &workspaces.WorkerRefused{Status: 409, Code: workspaces.NoSpace, M
 // 2026-12-27).
 func TestTheQueueWorksInBatches(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"targetPerWorker": 10})
 	a, b := u.tickets("alpha", 7), u.tickets("beta", 25)
 	u.env.Bus.Reset()
 	u.pass()
@@ -191,6 +192,7 @@ func TestTheQueueWorksInBatches(t *testing.T) {
 // by hand its ten at once, and one that gave an item back another one for it.
 func TestAWorkerIsFilledAtAnyNumber(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"targetPerWorker": 10})
 	q := u.tickets("alpha", 24)
 	u.pass()
 	u.made("by hand")
@@ -307,7 +309,7 @@ func TestTheQueueIsOff(t *testing.T) {
 func TestTheQueuesSettings(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
 	u.exec(`update work_queue set settings = '{"startAt": "READY_FOR_DEV", "prompt": "Go."}'`)
-	u.sets(m{"perWorker": 3, "newWorkerAt": 0})
+	u.sets(m{"perWorker": 3, "targetPerWorker": 3, "newWorkerAt": 0})
 	q := u.tickets("alpha", 12)
 	u.moved("READY_FOR_DEV", q[1:]...)
 	u.pass()
@@ -337,7 +339,7 @@ func TestTheQueuesSettings(t *testing.T) {
 // another worker when its need is met (criterion 2).
 func TestAReturnedItemGoesToAnotherWorker(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"newWorkerAt": 9})
+	u.sets(m{"targetPerWorker": 10, "newWorkerAt": 9})
 	q := u.tickets("alpha", 10)
 	u.pass()
 	u.runs()
@@ -363,7 +365,7 @@ func TestAReturnedItemGoesToAnotherWorker(t *testing.T) {
 // it back, though it is the younger one.
 func TestAReturnedItemAvoidsWhoGaveItBack(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"newWorkerAt": 9})
+	u.sets(m{"targetPerWorker": 10, "newWorkerAt": 9})
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -412,6 +414,7 @@ func TestAnItemDoesNotGoRoundForEver(t *testing.T) {
 // spawning a new worker, then ends once it reaches perWorker (qits-6078).
 func TestWhenAWorkerEnds(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"targetPerWorker": 10})
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -494,6 +497,7 @@ func TestTheQueueLeavesOrphansAlone(t *testing.T) {
 // after an hour (criterion 12).
 func TestNoRoomForAnotherWorker(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"targetPerWorker": 10})
 	q := u.tickets("alpha", 20)
 	u.pass()
 	u.runs()
@@ -534,7 +538,7 @@ func TestNoRoomForAnotherWorker(t *testing.T) {
 // get nothing and note names the newest (qits-5783).
 func TestOnlyTheNewestWorkerIsRefilledWithoutRoom(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"perWorker": 16, "newWorkerAt": 12, "maxWorkerWorkspaces": 4})
+	u.sets(m{"perWorker": 16, "targetPerWorker": 16, "newWorkerAt": 12, "maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 60)
 	u.pass()
 	u.runs()
@@ -577,7 +581,7 @@ func TestOnlyTheNewestWorkerIsRefilledWithoutRoom(t *testing.T) {
 // for future refills (qits-5783).
 func TestOlderWorkersDrainAndEndWithoutRoom(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"perWorker": 16, "newWorkerAt": 12, "maxWorkerWorkspaces": 4})
+	u.sets(m{"perWorker": 16, "targetPerWorker": 16, "newWorkerAt": 12, "maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 80)
 	u.pass()
 	u.runs()
@@ -656,7 +660,7 @@ func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			u := queue(t, apigen.WorkQueueModeOn)
-			u.sets(m{"maxWorkerWorkspaces": 4})
+			u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 4})
 			u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
 			q := u.tickets("alpha", 45)
 			u.pass()
@@ -699,7 +703,7 @@ func TestRefillFallsBackWhenNewestCannotTakeItems(t *testing.T) {
 // worker is lingering below 5 open items (qits-5783).
 func TestOlderWorkerBelowPerWorkerStillAssigns(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"newWorkerAt": 6, "maxWorkerWorkspaces": 4})
+	u.sets(m{"targetPerWorker": 10, "newWorkerAt": 6, "maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 25)
 	u.pass()
 	u.runs()
@@ -727,7 +731,7 @@ func TestOlderWorkerBelowPerWorkerStillAssigns(t *testing.T) {
 // capacity returns (qits-5889).
 func TestLingeringWorkerHandedOverOnCapacityRefusal(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"maxWorkerWorkspaces": 4})
+	u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 4})
 	q := u.tickets("alpha", 45)
 	u.pass()
 	u.runs()
@@ -775,7 +779,7 @@ func TestLingeringWorkerHandedOverOnCapacityRefusal(t *testing.T) {
 func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 	t.Run("capacity available does not hand over", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"maxWorkerWorkspaces": 4})
+		u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -793,6 +797,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("only one worker refills instead of handing over", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"targetPerWorker": 10})
 		q := u.tickets("alpha", 15)
 		u.pass()
 		u.runs()
@@ -809,7 +814,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("skips quota-waiting and transitioning older workers", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"newWorkerAt": 6, "maxWorkerWorkspaces": 5})
+		u.sets(m{"targetPerWorker": 10, "newWorkerAt": 6, "maxWorkerWorkspaces": 5})
 		q := u.tickets("alpha", 55)
 		u.pass()
 		u.runs()
@@ -848,7 +853,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("all older workers ineligible falls back to refill", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"maxWorkerWorkspaces": 4})
+		u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -870,7 +875,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("EndWorker error retries without refilling", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"maxWorkerWorkspaces": 4})
+		u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -897,7 +902,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("dry mode reports handover without calling EndWorker or refilling", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"maxWorkerWorkspaces": 4})
+		u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 4})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -930,6 +935,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 
 	t.Run("harness refusal refills without handing over lingering worker", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"targetPerWorker": 10})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -951,7 +957,7 @@ func TestLingeringWorkerHandoverEdgeCases(t *testing.T) {
 // A lost answer, or a restart before it, makes no second worker.
 func TestALostAnswerMakesNoSecondWorker(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"newWorkerAt": 9})
+	u.sets(m{"targetPerWorker": 10, "newWorkerAt": 9})
 	u.tickets("alpha", 12)
 	// Until an answer comes, each pass asks for the same worker.
 	u.w.Set(false, nil, errors.New("connection reset"), false)
@@ -1072,7 +1078,7 @@ func TestAPersonIsFasterThanTheQueue(t *testing.T) {
 // that was created with a holder has one.
 func TestTheHoldsOfAnOlderVersion(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"newWorkerAt": 9})
+	u.sets(m{"targetPerWorker": 10, "newWorkerAt": 9})
 	q := u.tickets("alpha", 11)
 	u.pass()
 	u.runs()
@@ -1350,7 +1356,7 @@ func TestInProgressItemsFollowStandardQueueOrdering(t *testing.T) {
 // until an hour later (check 2 and 5).
 func TestAWorkerThatNeverRuns(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"newWorkerAt": 9})
+	u.sets(m{"targetPerWorker": 10, "newWorkerAt": 9})
 	q := u.tickets("alpha", 12)
 	u.pass()
 	u.w.Change("worker-1", func(x *workspaces.Worker) { x.StartRefusal = "no credentials" })
@@ -1915,8 +1921,8 @@ func TestTheTrialSaysWhichWorkerItWouldEnd(t *testing.T) {
 	_, _, ended = u.w.Asked()
 	want(t, len(ended), 0)
 
-	// At had >= perWorker, worker-1 is still marked would-end in Phase 1 while worker-2 (had 0 < 1) stays warm.
-	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+	// At had >= targetPerWorker, worker-1 is still marked would-end in Phase 1 while worker-2 (had 0 < 1) stays warm.
+	u.sets(m{"perWorker": 1, "targetPerWorker": 1, "newWorkerAt": 0})
 	u.pass()
 	w1, w2 = u.workerRow("worker-1"), u.workerRow("worker-2")
 	want(t, str(w1, "note"), "the queue would end it")
@@ -1932,7 +1938,7 @@ func TestTheTrialSaysWhichWorkerItWouldEnd(t *testing.T) {
 func TestWarmWorkerKeptOnEmptyQueue(t *testing.T) {
 	t.Run("perWorker 1 keeps zero-had worker warm then ends immediately at threshold", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+		u.sets(m{"perWorker": 1, "targetPerWorker": 1, "newWorkerAt": 0})
 		u.made("w1")
 		u.runs()
 		u.after(65 * time.Minute)
@@ -2040,7 +2046,7 @@ func TestWarmWorkerKeptOnEmptyQueue(t *testing.T) {
 
 	t.Run("draining worker at perWorker keeps idle worker warm while active below-threshold covers slot", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"perWorker": 2, "newWorkerAt": 1})
+		u.sets(m{"perWorker": 2, "targetPerWorker": 2, "newWorkerAt": 1})
 		q := u.tickets("alpha", 3)
 		u.pass()
 		u.runs()
@@ -2154,7 +2160,7 @@ func TestWarmWorkerKeptOnEmptyQueue(t *testing.T) {
 		}{
 			"at perWorker": {
 				setup: func(u *queued) {
-					u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+					u.sets(m{"perWorker": 1, "targetPerWorker": 1, "newWorkerAt": 0})
 				},
 				wantPrefix: "It has had its 1 item, and none is open.",
 			},
@@ -2198,6 +2204,7 @@ func TestWarmWorkerKeptOnEmptyQueue(t *testing.T) {
 // only after something moved.
 func TestTheDeskHearsThatNothingMoves(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"targetPerWorker": 10})
 	q := u.tickets("alpha", 13)
 	u.set(u.idOf(m{"qualifiedId": q[12]}), "priority", 5)
 	u.set(u.idOf(m{"qualifiedId": q[11]}), "priority", 4)
@@ -2284,6 +2291,7 @@ func TestTheDeskHearsWhyNoWorkerIsMade(t *testing.T) {
 // setting brings no second word.
 func TestTheWaitBeginsWithTheFirstThatWaits(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"targetPerWorker": 10})
 	q := u.tickets("alpha", 10)
 	u.pass()
 	u.runs()
@@ -2318,7 +2326,7 @@ func TestTheWaitBeginsWithTheFirstThatWaits(t *testing.T) {
 // items are in work.
 func TestTheDeskHearsOfOthersThatWait(t *testing.T) {
 	u := queue(t, apigen.WorkQueueModeOn)
-	u.sets(m{"perWorker": 1, "newWorkerAt": 0})
+	u.sets(m{"perWorker": 1, "targetPerWorker": 1, "newWorkerAt": 0})
 	q := u.tickets("alpha", 2)
 	u.pass()
 	u.runs()
@@ -2645,6 +2653,7 @@ func TestMaxWorkerWorkspacesCap(t *testing.T) {
 
 	t.Run("default cap 2 blocks third workspace, counts ENDING until ENDED, and skips refill/handover", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"targetPerWorker": 10})
 		q := u.tickets("alpha", 35)
 		u.pass()
 		u.runs()
@@ -2685,7 +2694,7 @@ func TestMaxWorkerWorkspacesCap(t *testing.T) {
 
 	t.Run("limit 1 uses singular message and respects perWorker without refill", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"maxWorkerWorkspaces": 1})
+		u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 1})
 		q := u.tickets("alpha", 15)
 		u.pass()
 		u.runs()
@@ -2702,7 +2711,7 @@ func TestMaxWorkerWorkspacesCap(t *testing.T) {
 
 	t.Run("lowering limit below active count blocks until drained", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"maxWorkerWorkspaces": 3})
+		u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 3})
 		q := u.tickets("alpha", 40)
 		u.pass()
 		u.runs()
@@ -2751,6 +2760,7 @@ func TestMaxWorkerWorkspacesCap(t *testing.T) {
 
 	t.Run("dry mode reports cap in note and nextWorker.reason without spawning", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"targetPerWorker": 10})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -2771,6 +2781,7 @@ func TestMaxWorkerWorkspacesCap(t *testing.T) {
 
 	t.Run("latest worker with free places still receives new items while cap is reached", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"targetPerWorker": 10})
 		q := u.tickets("alpha", 12)
 		u.pass()
 		u.runs()
@@ -2797,7 +2808,7 @@ func TestMaxWorkerWorkspacesCap(t *testing.T) {
 func TestMaxWorkerWorkspacesSharedWorkspace(t *testing.T) {
 	t.Run("allows joining non-ending shared workspace at limit and blocks once full", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+		u.sets(m{"targetPerWorker": 10, "workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
 		q := u.tickets("alpha", 55)
 
 		// worker-1 on ws 1.
@@ -2834,7 +2845,7 @@ func TestMaxWorkerWorkspacesSharedWorkspace(t *testing.T) {
 		for _, mode := range []string{"ending", "refused"} {
 			t.Run(mode, func(t *testing.T) {
 				u := queue(t, apigen.WorkQueueModeOn)
-				u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+				u.sets(m{"targetPerWorker": 10, "workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
 				if mode == "refused" {
 					u.signedIn(map[string]bool{"CLAUDE": true, "AGY": true})
 					u.sets(m{"harnesses": []string{"CLAUDE", "AGY"}})
@@ -2867,7 +2878,7 @@ func TestMaxWorkerWorkspacesSharedWorkspace(t *testing.T) {
 
 	t.Run("blocks when active exceeds limit even if a shared workspace has room", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"maxWorkerWorkspaces": 3})
+		u.sets(m{"targetPerWorker": 10, "maxWorkerWorkspaces": 3})
 		q := u.tickets("alpha", 40)
 		u.pass()
 		u.runs()
@@ -2892,6 +2903,7 @@ func TestMaxWorkerWorkspacesSharedWorkspace(t *testing.T) {
 func TestMaxWorkerWorkspacesPendingUnplaced(t *testing.T) {
 	t.Run("unplaced worker counts toward limit", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
+		u.sets(m{"targetPerWorker": 10})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -2908,7 +2920,7 @@ func TestMaxWorkerWorkspacesPendingUnplaced(t *testing.T) {
 
 	t.Run("two unplaced workers cannot be joined even with workersPerWorkspace > 1", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+		u.sets(m{"targetPerWorker": 10, "workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
 		q := u.tickets("alpha", 30)
 		u.pass()
 		u.runs()
@@ -2926,7 +2938,7 @@ func TestMaxWorkerWorkspacesPendingUnplaced(t *testing.T) {
 
 	t.Run("placed workspace with room can still be joined alongside an unplaced worker", func(t *testing.T) {
 		u := queue(t, apigen.WorkQueueModeOn)
-		u.sets(m{"workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
+		u.sets(m{"targetPerWorker": 10, "workersPerWorkspace": 2, "maxWorkerWorkspaces": 2})
 		q := u.tickets("alpha", 35)
 		u.pass()
 		u.runs()
@@ -2941,4 +2953,131 @@ func TestMaxWorkerWorkspacesPendingUnplaced(t *testing.T) {
 		creations, _, _ := u.w.Asked()
 		want(t, creations, 3)
 	})
+}
+
+// Default split thresholds (perWorker=10, targetPerWorker=20): a worker starts
+// with up to perWorker open items, gets topped up as items finish until its
+// lifetime total reaches targetPerWorker, then drains and retires at
+// targetPerWorker while the next worker spawns once open drops to newWorkerAt
+// (qits-6222).
+func TestWorkerTopUpAndLifetimeTarget(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	q := u.tickets("alpha", 35)
+
+	// Pass 1: worker-1 gets its initial perWorker (10) items; still below targetPerWorker (20).
+	u.pass()
+	u.runs()
+	want(t, u.held(), "worker-1:10")
+	w1 := u.workerRow("worker-1")
+	want(t, w1["open"].(float64), float64(10))
+	want(t, w1["had"].(float64), float64(10))
+	want(t, w1["note"], nil)
+
+	// Finishing 4 items drops open to 6; next pass tops worker-1 back up to 10 open (had=14) without spawning worker-2.
+	u.moved("VERIFIED", q[0:4]...)
+	u.pass()
+	want(t, u.held(), "worker-1:10")
+	w1 = u.workerRow("worker-1")
+	want(t, w1["open"].(float64), float64(10))
+	want(t, w1["had"].(float64), float64(14))
+	want(t, w1["note"], nil)
+	creations, _, _ := u.w.Asked()
+	want(t, creations, 1)
+
+	// Finishing 8 more items drops open to 2; next pass tops worker-1 up with only 6 more (to reach targetPerWorker=20).
+	u.moved("VERIFIED", q[4:12]...)
+	u.pass()
+	want(t, u.held(), "worker-1:8")
+	w1 = u.workerRow("worker-1")
+	want(t, w1["open"].(float64), float64(8))
+	want(t, w1["had"].(float64), float64(20))
+	want(t, str(w1, "note"), "it has had its 20 items")
+	creations, _, _ = u.w.Asked()
+	want(t, creations, 1)
+
+	// Finishing 3 more drops open to 5 (<= newWorkerAt=5); worker-1 gets no more (at targetPerWorker=20), so worker-2 spawns and takes 10.
+	u.moved("VERIFIED", q[12:15]...)
+	u.pass()
+	want(t, u.held(), "worker-1:5 worker-2:10")
+	creations, _, ended := u.w.Asked()
+	want(t, creations, 2)
+	want(t, len(ended), 0)
+
+	// Finishing worker-1's remaining 5 items retires worker-1 with targetPerWorker in its reason.
+	u.moved("VERIFIED", q[15:20]...)
+	u.pass()
+	_, _, ended = u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1")
+	want(t, u.w.Reasons[0], "It has had its 20 items, and none is open.")
+}
+
+// Warm-worker eligibility, idle retirement, and comesNext all follow
+// targetPerWorker rather than perWorker (qits-6222).
+func TestTargetPerWorkerWarmEligibilityAndComesNext(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"perWorker": 2, "targetPerWorker": 4, "newWorkerAt": 1})
+	q := u.tickets("alpha", 2)
+
+	u.pass()
+	u.runs()
+	want(t, u.held(), "worker-1:2")
+	// At open == perWorker (2 > newWorkerAt 1), comesNext reports itemsLeft without saying it takes next ones first.
+	want(t, u.next(), "CLAUDE, 1 left")
+	want(t, u.workerRow("worker-1")["note"], nil)
+
+	// Finish 1 item (open=1 <= newWorkerAt=1, open < perWorker=2, had=2 < targetPerWorker=4): comesNext reports remaining target items.
+	u.moved("VERIFIED", q[0])
+	u.pass()
+	want(t, u.next(), "CLAUDE, 0 left. worker-1 has 2 of its 4 items to come, so it takes the next ones first.")
+
+	// Finish the 2nd item (open=0, had=2 == perWorker < targetPerWorker=4): worker-1 stays warm past idleGrace.
+	u.moved("VERIFIED", q[1])
+	u.after(11 * time.Minute)
+	u.pass()
+	_, _, ended := u.w.Asked()
+	want(t, len(ended), 0)
+	want(t, str(u.workerRow("worker-1"), "state"), workspaces.WorkerWorking)
+
+	// New items go to warm worker-1 until had == targetPerWorker (4), then idle worker-1 retires immediately.
+	more := u.tickets("beta", 2)
+	u.pass()
+	want(t, u.held(), "worker-1:2")
+	creations, _, _ := u.w.Asked()
+	want(t, creations, 1)
+	want(t, str(u.workerRow("worker-1"), "note"), "it has had its 4 items")
+
+	u.moved("VERIFIED", more...)
+	u.pass()
+	_, _, ended = u.w.Asked()
+	want(t, strings.Join(ended, " "), "worker-1")
+	want(t, u.w.Reasons[0], "It has had its 4 items, and none is open.")
+}
+
+// When no new worker can be created (capacity refusal), overflow refill still
+// assigns beyond targetPerWorker up to refillTo (5) open items (qits-6222).
+func TestRefillOverflowsPastTargetPerWorker(t *testing.T) {
+	u := queue(t, apigen.WorkQueueModeOn)
+	u.sets(m{"perWorker": 3, "targetPerWorker": 6, "newWorkerAt": 2})
+	q := u.tickets("alpha", 15)
+
+	// worker-1 takes 3, finishes 3, tops up with 3 more -> had=6 == targetPerWorker.
+	u.pass()
+	u.runs()
+	want(t, u.held(), "worker-1:3")
+	u.moved("VERIFIED", q[0:3]...)
+	u.pass()
+	want(t, u.held(), "worker-1:3")
+	want(t, u.workerRow("worker-1")["had"].(float64), float64(6))
+	want(t, str(u.workerRow("worker-1"), "note"), "it has had its 6 items")
+
+	// Drop open to 1 (<= newWorkerAt=2) while capacity is exhausted -> refill tops worker-1 up to 5 open (had=10 > targetPerWorker=6).
+	u.moved("VERIFIED", q[3:5]...)
+	u.w.Set(false, nil, noSpace, false)
+	u.capacity(0)
+	u.pass()
+	want(t, u.held(), "worker-1:5")
+	w1 := u.workerRow("worker-1")
+	want(t, w1["open"].(float64), float64(5))
+	want(t, w1["had"].(float64), float64(10))
+	want(t, str(w1, "note"), "it has had its 6 items")
 }
